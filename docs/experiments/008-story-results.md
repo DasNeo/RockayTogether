@@ -82,10 +82,21 @@ the campaign.
 ## Round 2 (0.12.0, 20:16–20:18 local): result screen check
 
 Gas Station on the same build, instant win: no `SET_MD` (no out-parameters for money jobs),
-objective value 23,000 credited, 135,000 → 156,200, the same as on 0.11.x. The campaign's result
-screen opened fully with the money breakdown. So the short screen in round 1 comes from the job
-type: the Hielo assassination counts as a turf-war weaken job, which shows no reward. It was not
-caused by 0.12.0.
+objective value 23,000 credited, 135,000 → 156,200, the same as on 0.11.x.
+
+The campaign's result screen showed the cash deduction (the job's expenses) but not the cash
+earned. The maintainer corrected an earlier "worked fine". That matches 007 round 2 (−1,800 shown)
+and how the bridge pays: it passes the return handler a result without loot, then credits the
+payout separately with `MissionMoneyEarned`. The screen, built in `Create Mission Result Struct`
+from the loot maps (`CollectedObjectiveLoot`, `CollectedBonusLoot`), therefore only sees
+"0 loot − expenses". The cash itself is right.
+
+Round 1's screen (only "mission success") fits the same picture: for the Hielo job there was
+nothing but expenses to show, and as a turf-war weaken job it may also use a shorter screen.
+Neither is caused by 0.12.0.
+
+Showing the earnings would mean passing the payout as loot (a TMap in the FPS2Meta struct),
+which UE4SS may not support. That's left for the payout work in #7.
 
 ## Result
 
