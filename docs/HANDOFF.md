@@ -10,6 +10,8 @@ Saves are unencrypted zlib-compressed JSON with no account binding found
 ([005](experiments/005-save-portability.md)); an edited, re-encoded career
 loads in game. Guest copy test pending.
 ModKit research (menus, save reload, story graphs): [modkit-campaign-coop.md](modkit-campaign-coop.md).
+What is left for seamless co-op, with a suggested order and open decisions:
+[roadmap issue #14](https://github.com/DasNeo/RockayTogether/issues/14).
 
 ## Resume
 
