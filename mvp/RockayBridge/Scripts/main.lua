@@ -2,10 +2,15 @@
 -- to the campaign when the debrief's Continue is pressed (0.11.0, B1) and apply the result there
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.11.2-mvp"
+local VERSION = "0.12.0-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
+-- Story out-parameters and zero-pay story jobs (issue #1, experiment 008).
+local STORY_OK, STORY = pcall(require, "storyparams")
+if not STORY_OK or type(STORY) ~= "table" then
+    STORY = { OUT_PARAMS = {}, ZERO_PAY = {}, key = function(id) return id end }
+end
 -- Parked after failed tries (pivot rule): lobby auto-create and runtime level scan.
 local AUTO_CREATE, LEVEL_SCAN = true, false
 local DIR = "Mods\\RockayBridge\\"
@@ -196,6 +201,19 @@ local function refresh_map()
     log("MAP_REFRESH city_map=" .. tostring(cm ~= nil) .. " ui=" .. tostring(valid(u)))
 end
 
+-- C1 (0.12.0): write the story out-parameters the graphs check after this job. SetMissionData is
+-- static on IGS_MetaTransferHandler (Common_Save), so it is called on the class default object.
+local function set_out_params(ctx, key)
+    local params = STORY.OUT_PARAMS[key]
+    if not params then return end
+    local th = StaticFindObject("/Script/Common_Save.Default__IGS_MetaTransferHandler")
+    if not valid(th) then log("SET_MD no IGS_MetaTransferHandler default object"); return end
+    for tag, value in pairs(params) do
+        local ok = try("SET_MD " .. tag, function() th:SetMissionData(ctx, { TagName = FName(tag) }, value) end)
+        log("SET_MD " .. tag .. "=" .. value .. " ok=" .. tostring(ok))
+    end
+end
+
 local applying = false
 -- target (B2): { jm, job, id } of a job found on the city map; skips the "job selected" wait.
 local function apply(force, target)
@@ -221,11 +239,17 @@ local function apply(force, target)
     applying = true
     log("APPLY_BEGIN job=" .. tostring(id) .. " capture=" .. tostring(c and c.qp_id) .. " forced=" .. tostring(force))
     campaign_numbers("APPLY_BEFORE")
+    local key = STORY.key(id)
     local money = c and tonumber(c.payout) or 0
-    if money <= 0 then
+    if STORY.ZERO_PAY[key] then
+        -- C2: the campaign ignores loot for this story job; never pay the objective value.
+        money = 0
+        log("ZERO_PAY " .. tostring(key) .. " credits nothing")
+    elseif money <= 0 then
         pcall(function() money = job:GetMissionObjectiveMonetaryValue() end)
         log("APPLY no captured payout, using objective value=" .. tostring(money))
     end
+    set_out_params(jm, key)
     local fps = {
         bIsFilled = true, MissionResult = 2, MoneyCollected = money, LootBagsCollected = 0,
         bAlarmTriggered = false, bCleanExecution = (c and c.clean == "true") or false,
@@ -238,10 +262,12 @@ local function apply(force, target)
     end)
     if ok then
         -- The handler pays from loot maps, not MoneyCollected; credit the payout as mission income.
-        try("APPLY_MONEY", function()
-            FindFirstOf("BP_FinanceManagerComponent_C"):MissionMoneyEarned(money)
-            log("APPLY_MONEY credited=" .. tostring(money))
-        end)
+        if money > 0 then
+            try("APPLY_MONEY", function()
+                FindFirstOf("BP_FinanceManagerComponent_C"):MissionMoneyEarned(money)
+                log("APPLY_MONEY credited=" .. tostring(money))
+            end)
+        end
         if c then c.consumed = 1; write_capture(c) end
     end
     ExecuteWithDelay(1500, function()

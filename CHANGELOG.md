@@ -1,5 +1,15 @@
 # Changelog
 
+## Experiment 008 — story results: C1 works, C2 untested (2026-12-02)
+
+- RockayBridge 0.12.0 (issue #1). C1: before the apply, the bridge sets the story out-parameters
+  that the story graphs check (`IGS_MetaTransferHandler.SetMissionData`, static), using success
+  defaults from the new `storyparams.lua`, e.g. `TargetDead = 1`. C2: the 26 zero-pay story jobs
+  (`IgnoreLootAndWeapons`) credit nothing and no longer fall back to the objective value.
+  Tested: `TargetDead = 1` is stored with the finished Hielo job, where story checks read it;
+  money jobs unchanged. Not seen yet: a story branch taken, and a zero-pay job.
+  [008](docs/experiments/008-story-results.md)
+
 ## RockayStoryProbe 0.1.8 — stutter fix (2026-12-02)
 
 - Removed the 1 s loop (004 trace hooks and a `FindFirstOf("GameModeBase")` object scan
