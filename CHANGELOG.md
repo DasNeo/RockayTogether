@@ -1,5 +1,12 @@
 # Changelog
 
+## RockayStoryProbe 0.1.8 — stutter fix (2026-12-02)
+
+- Removed the 1 s loop (004 trace hooks and a `FindFirstOf("GameModeBase")` object scan
+  every second). That loop caused a once-per-second stutter, gone with 0.1.8 (maintainer).
+  Hotkeys unchanged. One Ctrl+Alt+F10 press crashed the game inside `EndMission` the same
+  day (no dump); the retry worked.
+
 ## Experiment 006 — live campaign map refresh: PASS solo (2026-12-02)
 
 - New throwaway mod `mvp/RockayLiveSync` 0.3.0 (Ctrl+Shift+F1..F11). Cash, removed,
