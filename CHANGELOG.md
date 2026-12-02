@@ -1,5 +1,31 @@
 # Changelog
 
+## RockayStoryProbe 0.1.8 — stutter fix (2026-12-02)
+
+- Removed the 1 s loop (004 trace hooks and a `FindFirstOf("GameModeBase")` object scan
+  every second). That loop caused a once-per-second stutter, gone with 0.1.8 (maintainer).
+  Hotkeys unchanged. One Ctrl+Alt+F10 press crashed the game inside `EndMission` the same
+  day (no dump); the retry worked.
+
+## Experiment 007 — straight back to the campaign: PASS (2026-12-02)
+
+- RockayBridge 0.11.2: a new result is no longer dropped as a duplicate of an already applied one
+  with the same values (two instant wins of the same job in a row).
+- RockayBridge 0.11.1: the return starts inside the Continue hook behind the menu's own fade
+  and loader, with no waits. The Play menu still shows for 200–500 ms (was about 1.3 s).
+- RockayBridge 0.11.0: the return starts when Continue is pressed on the quickplay debrief
+  (hook on `UMG_MultiplayerMenuBase.OnContinueFromDebriefScreen`) instead of a timer.
+- RockayBridge 0.10.2: shorter waits, 8 s on the debrief (was 20 s) and 1 s on the map
+  before the apply (was 3 s).
+- RockayBridge 0.10.1: the preparation hook no longer re-arms a job while it is being
+  applied from the map (0.10.0 left the finished job in `wanted.txt`).
+- RockayBridge 0.10.0 (issue #12, B1/B2). After a captured win of the job hosted with
+  Ctrl+Alt+H, the host returns to the campaign by itself after 20 s of debrief
+  (Continue's steps, then `MetaMenu?resume_career=1`); Ctrl+Alt+C returns at once.
+  On the campaign map the pending result is applied to the job found in `JobsOnMap`,
+  and the map event queue is played. Apply-on-preparation stays as a fallback.
+  [007](docs/experiments/007-straight-back-to-campaign.md)
+
 ## Experiment 006 — live campaign map refresh: PASS solo (2026-12-02)
 
 - New throwaway mod `mvp/RockayLiveSync` 0.3.0 (Ctrl+Shift+F1..F11). Cash, removed,

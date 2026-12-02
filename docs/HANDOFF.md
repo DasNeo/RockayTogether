@@ -1,11 +1,14 @@
 # Rockay Together handoff
 
-Updated 2026-12-01.
+Updated 2026-12-02.
 
-**Current step:** MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
+**Current step:** issue #12 passed for the host: from the quickplay debrief's Continue straight
+back to the campaign with the result applied ([007](experiments/007-straight-back-to-campaign.md)).
+Next per the [roadmap](https://github.com/DasNeo/RockayTogether/issues/14): #1 story results.
+MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
-next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.9.5;
-story probe: `mvp/RockayStoryProbe` 0.1.7 (Ctrl+Alt+F7/F10/F11).
+next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.11.2 (Ctrl+Alt+H host, C back to campaign);
+story probe: `mvp/RockayStoryProbe` 0.1.8 (Ctrl+Alt+F7/F10/F11).
 Saves are unencrypted zlib-compressed JSON with no account binding found
 ([005](experiments/005-save-portability.md)); an edited, re-encoded career
 loads in game. Guest copy test pending.

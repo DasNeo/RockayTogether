@@ -6,7 +6,7 @@
 --                picked by F7, and tell RockayBridge so its normal capture/apply works.
 -- Read-only on the campaign except that F7 builds throwaway mission objects through the
 -- mission databases' own getters. Does not touch RockayBridge's keys or code.
-local VERSION = "0.1.7"
+local VERSION = "0.1.8"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -520,33 +520,9 @@ function schedule_result_read()
         end)
     end)
 end
-local traced = {}
-local last_mode = nil
-LoopAsync(1000, function()
-    ExecuteInGameThread(function()
-        pcall(function()
-            for _, t in ipairs(TRACE_FNS) do
-                if not traced[t] then
-                    local fn = StaticFindObject(t)
-                    if fn ~= nil and fn:IsValid() then
-                        local short = t:match("([%w_]+_C:.+)$") or t
-                        traced[t] = pcall(function()
-                            RegisterHook(t, function()
-                                trace("CALL " .. short)
-                                if short:find(":PrepareDebriefData$") then schedule_result_read() end
-                            end)
-                        end)
-                        trace("HOOK " .. short .. " ok=" .. tostring(traced[t]))
-                    end
-                end
-            end
-            local gm = FindFirstOf("GameModeBase")
-            local mode = (gm ~= nil and gm:IsValid()) and gm:GetFullName() or "none"
-            if mode ~= last_mode then last_mode = mode; trace("MODE " .. mode) end
-        end)
-    end)
-    return false
-end)
+-- 0.1.8: removed the 1 s loop that registered the 004 trace hooks and logged the game mode
+-- with FindFirstOf("GameModeBase"), a full object scan every second (suspected stutter,
+-- 2026-12-02). The 004 trace is done; TRACE_FNS and read_result stay for reference.
 trace("BOOT RockayStoryProbe " .. VERSION)
 
 

@@ -57,6 +57,12 @@ reads. Put MVP code in a new small mod folder rather than growing the probe.
 Local variables, small functions, four-space indentation. Tests are
 optional for throwaway experiment code; add them once something is kept.
 
+## Git
+
+Do feature work on its own branch, named after the issue
+(`feature/<issue>-<slug>`, e.g. `feature/12-straight-back-to-campaign`), never
+directly on `main`. Merge to `main` and push only when the maintainer says so.
+
 ## Documentation
 
 Write one short note per experiment in `docs/experiments/` (goal, what
