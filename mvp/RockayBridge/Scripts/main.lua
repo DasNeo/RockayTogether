@@ -1,6 +1,9 @@
--- RockayBridge MVP (throwaway). Automatic: capture a quickplay win at its debrief, apply it to the
--- matching campaign job when that job's preparation opens. Manual fallback: Ctrl+Alt+F5 state, Ctrl+Alt+F6 apply.
-local VERSION = "0.9.5-mvp"
+-- RockayBridge MVP (throwaway). Automatic: capture a quickplay win at its debrief, return the host
+-- to the campaign when the debrief's Continue is pressed (0.11.0, B1) and apply the result there
+-- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
+-- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
+local VERSION = "0.11.2-mvp"
+local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
 -- Parked after failed tries (pivot rule): lobby auto-create and runtime level scan.
@@ -13,6 +16,11 @@ local mods = { ModifierKey.CONTROL, ModifierKey.ALT }
 
 local function log(msg) print("[RB] " .. tostring(msg) .. "\n") end
 local function valid(o) return o ~= nil and o.IsValid ~= nil and o:IsValid() end
+local function live(o) return valid(o) and not o:GetFullName():find("Default__", 1, true) end
+local function first_live(class)
+    for _, o in ipairs(FindAllOf(class) or {}) do if live(o) then return o end end
+    return nil
+end
 local function try(label, fn)
     local ok, a, b = pcall(fn)
     if not ok then log(label .. " ERROR " .. tostring(a)) end
@@ -89,6 +97,8 @@ local function story_lobby_id()
     return nil
 end
 
+local schedule_return  -- B1, defined further down (needs the wanted-file helpers)
+
 local function capture_from_state(gs, source)
     if not valid(gs) then return end
     local r = gs.MissionResult
@@ -121,10 +131,14 @@ local function capture_from_state(gs, source)
     for k, v in pairs(c) do line[#line + 1] = k .. "=" .. tostring(v) end
     log("QP_RESULT " .. table.concat(line, " "))
     local old = read_capture()
-    if old and old.qp_id == c.qp_id and old.score == c.score and old.objective_value == c.objective_value then return end
+    -- Same debrief read twice (+1.5 s, +5 s): skip. 0.11.2: only against an unapplied capture;
+    -- an applied one with the same values (two instant wins in a row) blocked the new result.
+    if old and old.consumed == 0 and old.qp_id == c.qp_id and old.score == c.score
+        and old.objective_value == c.objective_value then return end
     if c.result ~= 2 then log("QP_RESULT not a success, ignored"); return end
     write_capture(c)
     log("CAPTURED qp=" .. tostring(c.qp_id) .. " campaign_match=" .. tostring(norm(c.qp_id)) .. " payout=" .. c.payout)
+    if schedule_return then schedule_return(c, gs) end
 end
 
 -- Re-registered hooks stack after map reloads, so callbacks fire many times: debounce them.
@@ -166,10 +180,28 @@ local function current_job()
     return jm, job, id
 end
 
+-- After an apply from the city map: draw the queued marker changes and refresh cash/job UI
+-- (006: a completed job's marker only cleared once the map event queue played).
+local function refresh_map()
+    local cm = first_live("BP_CityMapComponent_C")
+    if cm then try("MAP_QUEUE", function() cm:HandleAllQueuedMapEvents() end) end
+    local g = first_live("BP_MetaGameMode_C")
+    local u = nil
+    if g then pcall(function() u = g.BP_UIEventsManagerComponent end) end
+    if not valid(u) then u = first_live("BP_UIEventsManagerComponent_C") end
+    if valid(u) then
+        try("UI FinanceInfoUpdated", function() u:FinanceInfoUpdated() end)
+        try("UI JobsUpdated", function() u:JobsUpdated() end)
+    end
+    log("MAP_REFRESH city_map=" .. tostring(cm ~= nil) .. " ui=" .. tostring(valid(u)))
+end
+
 local applying = false
-local function apply(force)
+-- target (B2): { jm, job, id } of a job found on the city map; skips the "job selected" wait.
+local function apply(force, target)
     if applying then return end
-    local jm, job, id = current_job()
+    local jm, job, id
+    if target then jm, job, id = target.jm, target.job, target.id else jm, job, id = current_job() end
     if not jm or not job then
         if force then log("APPLY_ABORT need campaign with CurrentJob (open a job's preparation)") end
         return
@@ -185,7 +217,7 @@ local function apply(force)
     end
     local sel = false
     pcall(function() sel = job.bIsSelected end)
-    if not sel and not force then return end
+    if not sel and not force and not target then return end
     applying = true
     log("APPLY_BEGIN job=" .. tostring(id) .. " capture=" .. tostring(c and c.qp_id) .. " forced=" .. tostring(force))
     campaign_numbers("APPLY_BEFORE")
@@ -218,6 +250,7 @@ local function apply(force)
             local res = "?"
             pcall(function() res = j2:GetMissionResult() end)
             log("APPLY_AFTER job_result=" .. tostring(res))
+            if target then try("MAP_REFRESH", refresh_map) end
             campaign_numbers("APPLY_AFTER")
             log("APPLY_END ok=" .. tostring(ok))
             applying = false
@@ -471,6 +504,9 @@ local function on_prep(ctx, name)
     ExecuteWithDelay(1000, function()
         ExecuteInGameThread(function()
             try("PREP", function()
+                -- 0.10.1: the map apply's SetCurrentJob fires this hook too; don't re-arm the
+                -- finished job as wanted (it would open a lobby on the next multiplayer visit).
+                if applying then return end
                 local _, job, id = current_job()
                 if job then
                     log("PREP_OPEN job=" .. tostring(id))
@@ -484,12 +520,132 @@ local function on_prep(ctx, name)
     end)
 end
 
+-- B1: debrief -> campaign map, the way the main menu's Continue does it -----------------
+local returning = false
+-- 0.11.1: cover the menu with the game's own fade + loader (what the multiplayer menu does
+-- before it opens the debrief), so the Play menu does not flash before the campaign loads.
+local function cover_screen(ctx)
+    for _, mod in ipairs({ "CrimeBossMeta", "BF_FrameworkGame", "BF_FrameworkBase" }) do
+        local cdo = StaticFindObject("/Script/" .. mod .. ".Default__IGS_SetMenuFadeTransitionStateLatent")
+        if valid(cdo) then
+            local ok = try("RETURN cover", function()
+                local action = cdo:ShowMenuTransition(ctx, false, 0.0, true)
+                if valid(action) then action:Activate() end
+            end)
+            log("RETURN cover screen via " .. mod .. " ok=" .. tostring(ok))
+            return
+        end
+    end
+    log("RETURN cover screen: IGS_SetMenuFadeTransitionStateLatent not found")
+end
+
+local function return_to_campaign(reason)
+    if returning then return end
+    if first_live("BP_CityMapComponent_C") then log("RETURN_SKIP already on the campaign map"); return end
+    local ctx = first_live("PlayerController")
+    if not ctx then log("RETURN_ABORT no player controller"); return end
+    local loader = StaticFindObject("/Script/BF_Loading.Default__IGS_OpenLevel")
+    if not valid(loader) then log("RETURN_ABORT no IGS_OpenLevel"); return end
+    returning = true
+    log("RETURN_BEGIN " .. reason)
+    cover_screen(ctx)
+    -- Main menu Continue: ClearCachedCareerSaveData -> OpenLevel("MetaMenu", "?resume_career=1"),
+    -- so the campaign re-reads the career from disk. 0.11.1 dropped Continue's ClearAll and
+    -- DestroySession (both errored in every run, not needed by the host) and the 1 s wait.
+    try("RETURN ClearCachedCareerSaveData", function()
+        StaticFindObject("/Script/Common_Save.Default__IGS_SaveManager"):ClearCachedCareerSaveData(ctx)
+    end)
+    try("RETURN OpenLevel", function()
+        local action = loader:OpenLevel(ctx, FName("MetaMenu"), true, "?resume_career=1")
+        if not valid(action) then error("OpenLevel returned no action") end
+        action:Activate()
+        log("RETURN loading MetaMenu?resume_career=1")
+    end)
+    ExecuteWithDelay(10000, function() returning = false end)
+end
+
+-- Only for a capture of the job this PC hosted from its campaign (Ctrl+Alt+H wrote wanted.txt).
+local return_for = nil
+schedule_return = function(c)
+    local w = read_kv(WANTED_FILE)
+    if not w or not w.campaign_id or not capture_matches(c, w.campaign_id) then
+        log("RETURN_SKIP capture is not for the job this PC hosted from its campaign")
+        return
+    end
+    if return_for == c.stamp then return end
+    return_for = c.stamp
+    log("RETURN_ARMED press Continue on the debrief (or Ctrl+Alt+C)")
+end
+
+-- 0.11.0: the debrief's Continue button fires UMG_MultiplayerMenuBase's OnContinueFromDebriefScreen
+-- (ModKit export). Return only when a capture for the hosted job is armed and still unapplied.
+local function on_debrief_continue()
+    if debounced("debrief_continue") then return end
+    local c = read_capture()
+    if not return_for or not c or c.stamp ~= return_for or c.consumed ~= 0 then
+        log("DEBRIEF_CONTINUE nothing armed, staying in the multiplayer menu")
+        return
+    end
+    -- 0.11.1: start at once, inside the hook. The hook runs before the stock close, so the
+    -- fade and the level load are already under way when the Play menu would appear.
+    try("RETURN", function() return_to_campaign("debrief Continue") end)
+end
+
+-- B2: apply a pending capture as soon as the campaign map is up -------------------------
+local map_polls, load_gave_up = 0, nil
+local function find_map_job(c, jm)
+    local w = read_kv(WANTED_FILE) or {}
+    local exact, family = nil, nil
+    pcall(function()
+        jm.JobsOnMap:ForEach(function(_, e)
+            local j = e:get()
+            if valid(j) then
+                local id = class_name(j:GetId())
+                if id and capture_matches(c, id) then
+                    local t = { jm = jm, job = j, id = id }
+                    if id == w.campaign_id then exact = exact or t else family = family or t end
+                end
+            end
+        end)
+    end)
+    return exact or family
+end
+
+local function apply_on_load()
+    if applying then return end
+    local c = read_capture()
+    if not (c and c.consumed == 0 and c.result == 2) or load_gave_up == c.stamp then map_polls = 0; return end
+    local jm = first_live("BP_JobManagerComponent_C")
+    if not jm or not first_live("BP_CityMapComponent_C") then map_polls = 0; return end
+    map_polls = map_polls + 1
+    -- 1 s with the map up (0.10.2, was 3 s); the job lookup below waits for the loaded jobs anyway.
+    if map_polls < 4 then return end
+    local target = find_map_job(c, jm)
+    if not target then
+        if map_polls >= 80 then
+            load_gave_up = c.stamp
+            log("LOAD_APPLY no job on the city map for capture " .. tostring(c.qp_id)
+                .. "; open its preparation to apply (fallback)")
+        end
+        return
+    end
+    local set = false
+    try("LOAD_APPLY SetCurrentJob", function() set = jm:SetCurrentJob(target.job) end)
+    if not set then
+        log("LOAD_APPLY SetCurrentJob refused, writing CurrentJob directly")
+        try("LOAD_APPLY CurrentJob", function() jm.CurrentJob = target.job end)
+    end
+    log("LOAD_APPLY job=" .. target.id .. " capture=" .. tostring(c.qp_id))
+    apply(false, target)
+end
+
 -- lazy BP hooks (BP classes load with their map; native hooks hang this game) ----------
 local hooks = {
     { path = QP_STATE .. ":PrepareDebriefData", cb = on_debrief },
     { path = QP_STATE .. ":ProcessMissionResults", cb = on_debrief },
     { path = PREP .. ":UpdateMissionInfo", cb = on_prep },
     { path = PREP .. ":Construct", cb = on_prep },
+    { path = MENU_BASE .. ":OnContinueFromDebriefScreen", cb = on_debrief_continue },
 }
 local function refresh_hooks()
     for _, h in ipairs(hooks) do
@@ -515,6 +671,7 @@ end
 LoopAsync(250, function()
     ExecuteInGameThread(function()
         pcall(refresh_hooks)
+        try("LOAD_APPLY", apply_on_load)
         if not applying and pending_capture() then try("POLL_APPLY", function() apply(false) end) end
         local w = read_kv(WANTED_FILE)
         if w and w.swapped == 0 then try("POLL_SWAP", try_swap) end
@@ -603,7 +760,14 @@ if Key.H ~= nil then
     RegisterKeyBind(Key.H, mods, function() ExecuteInGameThread(function() try("HOST", host_coop) end) end)
 end
 
+-- Ctrl+Alt+C: from the multiplayer menu (debrief or lobby) straight back to the campaign map.
+if Key.C ~= nil then
+    RegisterKeyBind(Key.C, mods, function()
+        ExecuteInGameThread(function() try("RETURN", function() return_to_campaign("Ctrl+Alt+C") end) end)
+    end)
+end
+
 RegisterKeyBind(Key.F5, mods, function() ExecuteInGameThread(function() try("F5", state) end) end)
 RegisterKeyBind(Key.F6, mods, function() ExecuteInGameThread(function() try("F6", function() apply(true) end) end) end)
 log("BOOT jobmap entries=" .. (function() local n = 0; for _ in pairs(JOBMAP) do n = n + 1 end; return n end)())
-log("BOOT version=" .. VERSION .. " auto capture+apply; F5 state, F6 force apply")
+log("BOOT version=" .. VERSION .. " auto capture, return, apply on map; H host, C campaign, F5 state, F6 force apply")
