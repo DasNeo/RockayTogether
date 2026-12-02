@@ -1,0 +1,20 @@
+# Local dependencies, unsanitized evidence and personal configuration.
+.local/
+local/
+__pycache__/
+*.log
+*.dmp
+*.zip
+*.7z
+*.sav
+*.bak
+*.dll
+*.exe
+*.pak
+*.utoc
+*.ucas
+*.pdb
+**/Dumps/
+**/SaveGames/
+**/CXXHeaderDump/
+**/UHTHeaderDump/

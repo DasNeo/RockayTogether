@@ -1,0 +1,609 @@
+-- RockayBridge MVP (throwaway). Automatic: capture a quickplay win at its debrief, apply it to the
+-- matching campaign job when that job's preparation opens. Manual fallback: Ctrl+Alt+F5 state, Ctrl+Alt+F6 apply.
+local VERSION = "0.9.5-mvp"
+local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
+if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
+-- Parked after failed tries (pivot rule): lobby auto-create and runtime level scan.
+local AUTO_CREATE, LEVEL_SCAN = true, false
+local DIR = "Mods\\RockayBridge\\"
+local CAPTURE_FILE = DIR .. "capture.txt"
+local QP_STATE = "/Game/00_Main/Core/GameModes/BP_GameState_QuickplayMenu.BP_GameState_QuickplayMenu_C"
+local PREP = "/Game/00_Main/Maps/MetaGame/MetaMenu/HeisterScreens/UMG_MetaMenu_HeisterSelection.UMG_MetaMenu_HeisterSelection_C"
+local mods = { ModifierKey.CONTROL, ModifierKey.ALT }
+
+local function log(msg) print("[RB] " .. tostring(msg) .. "\n") end
+local function valid(o) return o ~= nil and o.IsValid ~= nil and o:IsValid() end
+local function try(label, fn)
+    local ok, a, b = pcall(fn)
+    if not ok then log(label .. " ERROR " .. tostring(a)) end
+    return ok, a, b
+end
+local function str(v)
+    local ok, s = pcall(function() return v:ToString() end)
+    return ok and s or tostring(v)
+end
+
+-- Campaign BP_mm_X_MissionID_C <-> quickplay BP_Quick_mm_X_1_MissionID_C
+local function norm(id)
+    if id == nil then return nil end
+    id = tostring(id):match("([%w_]+)$") or tostring(id)
+    return (id:gsub("^BP_Quick_", "BP_"):gsub("_%d+_MissionID", "_MissionID"))
+end
+
+local function class_name(cls)
+    local ok, n = pcall(function() return cls:GetFName():ToString() end)
+    return ok and n or nil
+end
+
+-- capture file -------------------------------------------------------------
+local function write_capture(c)
+    local fh = io.open(CAPTURE_FILE, "w")
+    if not fh then log("CAPTURE_WRITE_FAILED"); return end
+    for k, v in pairs(c) do fh:write(k .. "=" .. tostring(v) .. "\n") end
+    fh:close()
+end
+
+local function read_capture()
+    local fh = io.open(CAPTURE_FILE, "r")
+    if not fh then return nil end
+    local c = {}
+    for line in fh:lines() do
+        local k, v = line:match("^([%w_]+)=(.*)$")
+        if k then c[k] = tonumber(v) or v end
+    end
+    fh:close()
+    return c
+end
+
+-- Does capture c belong to campaign job id? Same name family, or the lobby the mod switched in for it.
+local function capture_matches(c, id)
+    if not c or not id then return false end
+    if norm(c.qp_id) == norm(id) then return true end
+    local mapped = JOBMAP[tostring(id)]
+    if mapped and mapped:sub(-#tostring(c.qp_id) - 1) == "." .. tostring(c.qp_id) then return true end
+    local fh = io.open(DIR .. "wanted.txt", "r")
+    if not fh then return false end
+    local w = {}
+    for line in fh:lines() do
+        local k, v = line:match("^([%w_]+)=(.*)$")
+        if k then w[k] = v end
+    end
+    fh:close()
+    return w.campaign_id == id and w.qp_id == c.qp_id
+end
+
+-- quickplay side -------------------------------------------------------------
+-- 0.9.5: a lobby opened with a campaign story mission ID (RockayStoryProbe F11 writes
+-- story=1 into wanted.txt) crashes UE4SS when MissionResult.MissionClassID is read
+-- (access violation, 2026-12-01). Take the ID from wanted.txt instead in that case.
+local function story_lobby_id()
+    local fh = io.open(DIR .. "wanted.txt", "r")
+    if not fh then return nil end
+    local w = {}
+    for line in fh:lines() do
+        local k, v = line:match("^([%w_]+)=(.*)$")
+        if k then w[k] = v end
+    end
+    fh:close()
+    if w.story == "1" and w.qp_id and w.qp_id ~= "" then return w.qp_id end
+    return nil
+end
+
+local function capture_from_state(gs, source)
+    if not valid(gs) then return end
+    local r = gs.MissionResult
+    if not r.bIsFilled then log("QP_RESULT not filled (" .. source .. ")"); return end
+    local story_id = story_lobby_id()
+    local c = {
+        qp_id = story_id or class_name(r.MissionClassID), result = tonumber(r.MissionResult) or -1,
+        objective_value = r.ObjectiveValue, bonus_value = r.BonusValue, bonus_cash = r.BonusCash,
+        score = r.Score, rating = r.Rating, clean = tostring(r.bCleanExecution),
+        bonus_objective = tostring(r.bBonusObjective), gameplay_time = r.GameplayTime,
+        stamp = os.time(), consumed = 0, source = source,
+    }
+    local calcs = {}
+    pcall(function()
+        r.RewardCalculations:ForEach(function(_, e)
+            local x = e:get()
+            calcs[#calcs + 1] = str(x.RowType.TagName) .. ":" .. tostring(x.Value) .. "/" .. tostring(x.Score)
+        end)
+    end)
+    c.calcs = table.concat(calcs, ";")
+    -- Full quickplay payout: loot value plus the Invite Only co-op bonus (+20% verified with 2 humans).
+    local humans = 0
+    pcall(function()
+        r.Heisters:ForEach(function(_, e) if not e:get().IsBot then humans = humans + 1 end end)
+    end)
+    c.humans = humans
+    c.mult = humans >= 2 and 1.2 or 1.0
+    c.payout = math.floor(((tonumber(c.objective_value) or 0) + (tonumber(c.bonus_cash) or 0)) * c.mult)
+    local line = {}
+    for k, v in pairs(c) do line[#line + 1] = k .. "=" .. tostring(v) end
+    log("QP_RESULT " .. table.concat(line, " "))
+    local old = read_capture()
+    if old and old.qp_id == c.qp_id and old.score == c.score and old.objective_value == c.objective_value then return end
+    if c.result ~= 2 then log("QP_RESULT not a success, ignored"); return end
+    write_capture(c)
+    log("CAPTURED qp=" .. tostring(c.qp_id) .. " campaign_match=" .. tostring(norm(c.qp_id)) .. " payout=" .. c.payout)
+end
+
+-- Re-registered hooks stack after map reloads, so callbacks fire many times: debounce them.
+local last_fire = {}
+local function debounced(key)
+    local now = os.time()
+    if last_fire[key] and now - last_fire[key] < 5 then return true end
+    last_fire[key] = now
+    return false
+end
+
+local function on_debrief(ctx, name)
+    if debounced("debrief") then return end
+    local gs = ctx:get()
+    for _, ms in ipairs({ 1500, 5000 }) do
+        ExecuteWithDelay(ms, function()
+            ExecuteInGameThread(function() try("QP_CAPTURE", function() capture_from_state(gs, name .. "+" .. ms) end) end)
+        end)
+    end
+end
+
+-- campaign side --------------------------------------------------------------
+local function campaign_numbers(tag)
+    try(tag, function()
+        local fin = FindFirstOf("BP_FinanceManagerComponent_C")
+        local day = FindFirstOf("BP_DailyManagerComponent_C")
+        log(tag .. " balance=" .. tostring(valid(fin) and fin.Balance or "n/a")
+            .. " day=" .. tostring(valid(day) and day.CurrentDay or "n/a"))
+    end)
+end
+
+local function current_job()
+    local jm = FindFirstOf("BP_JobManagerComponent_C")
+    if not valid(jm) then return nil, nil, nil end
+    local job = jm.CurrentJob
+    if not valid(job) then return jm, nil, nil end
+    local id = nil
+    pcall(function() id = class_name(job:GetId()) end)
+    return jm, job, id
+end
+
+local applying = false
+local function apply(force)
+    if applying then return end
+    local jm, job, id = current_job()
+    if not jm or not job then
+        if force then log("APPLY_ABORT need campaign with CurrentJob (open a job's preparation)") end
+        return
+    end
+    local c = read_capture()
+    local pending = c and c.consumed == 0 and c.result == 2
+    if not force then
+        if not pending then return end
+        if not capture_matches(c, id) then
+            log("ARMED_MISMATCH campaign=" .. tostring(id) .. " capture=" .. tostring(c.qp_id) .. " (not applied)")
+            return
+        end
+    end
+    local sel = false
+    pcall(function() sel = job.bIsSelected end)
+    if not sel and not force then return end
+    applying = true
+    log("APPLY_BEGIN job=" .. tostring(id) .. " capture=" .. tostring(c and c.qp_id) .. " forced=" .. tostring(force))
+    campaign_numbers("APPLY_BEFORE")
+    local money = c and tonumber(c.payout) or 0
+    if money <= 0 then
+        pcall(function() money = job:GetMissionObjectiveMonetaryValue() end)
+        log("APPLY no captured payout, using objective value=" .. tostring(money))
+    end
+    local fps = {
+        bIsFilled = true, MissionResult = 2, MoneyCollected = money, LootBagsCollected = 0,
+        bAlarmTriggered = false, bCleanExecution = (c and c.clean == "true") or false,
+        WantedBadges = 0, GameplayTime = (c and tonumber(c.gameplay_time)) or 300.0,
+        CivilCasualties = 0, PoliceCasualties = 0, SwatCasualties = 0, GangsterCasualties = 0,
+        EnemiesRemaining = 0, BackupHeistersCasualties = 0,
+    }
+    local ok = try("APPLY_CALL", function()
+        jm:ProcessReturnedFromFpsData({ bIsFilled = true }, fps)
+    end)
+    if ok then
+        -- The handler pays from loot maps, not MoneyCollected; credit the payout as mission income.
+        try("APPLY_MONEY", function()
+            FindFirstOf("BP_FinanceManagerComponent_C"):MissionMoneyEarned(money)
+            log("APPLY_MONEY credited=" .. tostring(money))
+        end)
+        if c then c.consumed = 1; write_capture(c) end
+    end
+    ExecuteWithDelay(1500, function()
+        ExecuteInGameThread(function()
+            local _, j2 = current_job()
+            local res = "?"
+            pcall(function() res = j2:GetMissionResult() end)
+            log("APPLY_AFTER job_result=" .. tostring(res))
+            campaign_numbers("APPLY_AFTER")
+            log("APPLY_END ok=" .. tostring(ok))
+            applying = false
+        end)
+    end)
+end
+
+-- wanted job: campaign prep -> quickplay Invite Only lobby ------------------
+local WANTED_FILE = DIR .. "wanted.txt"
+local QP_DIR = "/Game/00_Main/Maps/MapDatabase/Quickplay/MissionIDs/Moneymaking/"
+
+local function read_kv(path)
+    local fh = io.open(path, "r")
+    if not fh then return nil end
+    local c = {}
+    for line in fh:lines() do
+        local k, v = line:match("^([%w_]+)=(.*)$")
+        if k then c[k] = tonumber(v) or v end
+    end
+    fh:close()
+    return c
+end
+local function write_kv(path, c)
+    local fh = io.open(path, "w")
+    if not fh then return end
+    for k, v in pairs(c) do fh:write(k .. "=" .. tostring(v) .. "\n") end
+    fh:close()
+end
+
+-- The level (FPS mission object) and scenario identify a job across campaign and quickplay,
+-- whose mission ID names differ (e.g. ArmoredVan-LoadingTruck vs AVH_LoadingTruck).
+local function fps_key(job)
+    local fps, scen = "?", "?"
+    pcall(function() fps = class_name(job:GetFPSMissionID()) or "?" end)
+    pcall(function() scen = job:GetScenario().TagName:ToString() end)
+    return fps, scen
+end
+
+local function set_wanted(id, job)
+    local w = read_kv(WANTED_FILE)
+    if w and w.campaign_id == id and w.swapped == 0 then return end
+    local fps, scen = fps_key(job)
+    write_kv(WANTED_FILE, { campaign_id = id, fps = fps, scenario = scen, swapped = 0, stamp = os.time() })
+    log("WANTED campaign=" .. tostring(id) .. " fps=" .. fps .. " scenario=" .. scen)
+end
+
+-- Find the quickplay job with the same level+scenario by creating each candidate once.
+local function find_by_level(qjm, w)
+    local best, fps_only = nil, nil
+    local n = 0
+    -- Candidate IDs come from the quickplay missions database (class arrays only, no big structs).
+    local classes, seen = {}, {}
+    for _, db in ipairs(FindAllOf("META_MissionsDatabase") or {}) do
+        if valid(db) and db:GetFullName():find("QuickMissionsDatabase", 1, true) then
+            for sub = 0, 7 do
+                pcall(function()
+                    db:GetFpsMissionsIdsWithSubType(sub):ForEach(function(_, e)
+                        local cls = e:get()
+                        local nm = class_name(cls)
+                        if nm and not seen[nm] then seen[nm] = true; classes[#classes + 1] = cls end
+                    end)
+                end)
+            end
+        end
+    end
+    for _, cls in ipairs(classes) do
+        local name = class_name(cls)
+        if name then
+            n = n + 1
+            local ok, m = pcall(function() return qjm:DEBUG_CreateMission(cls) end)
+            if ok and valid(m) then
+                local fps, scen = fps_key(m)
+                if fps == w.fps and scen == w.scenario then best = m; log("MATCH level+scenario " .. name); break end
+                if fps == w.fps and not fps_only then fps_only = m; log("MATCH level only " .. name .. " scenario=" .. scen) end
+            end
+        end
+    end
+    log("MATCH scanned " .. n .. " quickplay jobs")
+    return best or fps_only
+end
+
+local function find_qp_class(want)
+    local path = JOBMAP[tostring(want)]
+    if path then
+        local cls = StaticFindObject(path)
+        if not valid(cls) and LoadAsset ~= nil then
+            pcall(function() LoadAsset((path:gsub("_C$", ""))) end)
+            cls = StaticFindObject(path)
+        end
+        if valid(cls) then log("JOBMAP hit " .. path:match("([%w_%-]+)$")); return cls end
+        log("JOBMAP class not loadable " .. path)
+    end
+    local base = tostring(want):gsub("_C$", ""):gsub("^BP_mm_", "BP_Quick_mm_"):gsub("_MissionID$", "")
+    for n = 1, 4 do
+        local short = base .. "_" .. n .. "_MissionID"
+        local path = QP_DIR .. short .. "." .. short .. "_C"
+        local cls = StaticFindObject(path)
+        if not valid(cls) and LoadAsset ~= nil then
+            pcall(function() LoadAsset(QP_DIR .. short .. "." .. short) end)
+            cls = StaticFindObject(path)
+        end
+        if valid(cls) then return cls end
+    end
+    return nil
+end
+
+local qjm_seen = 0
+local last_diag = nil
+local function diag(msg)
+    if msg ~= last_diag then last_diag = msg; log("SWAP_WAIT " .. msg) end
+end
+local function try_swap()
+    local w = read_kv(WANTED_FILE)
+    if not w or w.swapped ~= 0 then return end
+    -- FindFirstOf may return the class default object; take a live manager with a mission.
+    local qjm, cur = nil, nil
+    local all = FindAllOf("BP_Quick_JobManagerComponent_C") or {}
+    for _, m in ipairs(all) do
+        if valid(m) and not m:GetFullName():find("Default__", 1, true) then
+            qjm = qjm or m
+            local c = m.CurrentMission
+            if valid(c) then qjm, cur = m, c; break end
+        end
+    end
+    if not qjm then qjm_seen = 0; diag("no quick manager (" .. #all .. " found)"); return end
+    -- 0.3.0 crashed reading the QPLobbyMissionInfo struct while Missions loaded:
+    -- wait two polls (~6 s) after the manager appears and read only object getters.
+    qjm_seen = qjm_seen + 1
+    if not cur and not AUTO_CREATE then diag("no lobby yet (auto-create parked)"); return end
+    local create = not cur
+    -- Readiness signal instead of a fixed wait: the Play hub screen has been opened by the
+    -- game's screen handler and is on top (the moment a manual Missions click would work).
+    -- 0.9.1's "menu widget visible" was already true during the load.
+    local ready = false
+    for _, hub in ipairs(FindAllOf("UMG_MultiplayerHub_C") or {}) do
+        if valid(hub) and not hub:GetFullName():find("Default__", 1, true) then
+            pcall(function() if hub:IsThisScreenOnTop() and hub:IsVisible() then ready = true end end)
+        end
+    end
+    if create and w.need_session == 1 then
+        w.need_session = 0; write_kv(WANTED_FILE, w)
+        try("HOST_SESSION", function()
+            local fw = StaticFindObject("/Script/BF_FrameworkBase.Default__IGS_BadFlyGameplayStaticsFramework")
+            local exists = false
+            pcall(function() exists = fw:DoesMultiplayerSessionExist(qjm) end)
+            if exists then log("HOST_SESSION already exists"); return end
+            for _, g in ipairs(FindAllOf("BP_MultiplayerGameInstance_C") or {}) do
+                if valid(g) and not g:GetFullName():find("Default__", 1, true) then
+                    -- Title screen order after LoginUser: NotifyPrivilegeCheckResult, then
+                    -- CreateBaseSession. 0.9.3 skipped the privilege step and invites failed.
+                    for _, p in ipairs({ 0, 1, 2 }) do
+                        local ok = pcall(function() g:NotifyPrivilegeCheckResult(p, true, {}) end)
+                        log("HOST_PRIVILEGE " .. p .. " ok=" .. tostring(ok))
+                    end
+                    g:CreateBaseSession()
+                    log("HOST_SESSION CreateBaseSession called")
+                end
+            end
+        end)
+        return  -- session is created during the load; the lobby waits for the hub below
+    end
+    if create and not ready then
+        if qjm_seen < 60 then diag("waiting for Play hub screen"); return end
+        log("HOST hub never reported ready, opening lobby anyway")
+    end
+    if not create and qjm_seen < 3 then return end
+    local cur_id = "none"
+    if not create then
+        cur_id = class_name(cur:GetId())
+        if cur_id == nil then diag("CurrentMission has no id"); return end
+        local vis = tonumber(cur:GetLobbyVisibilityType())
+        if vis ~= 2 then diag("lobby " .. cur_id .. " visibility=" .. tostring(vis) .. " (need 2)"); return end
+    end
+    if not create and norm(cur_id) == norm(w.campaign_id) then
+        w.swapped = 1; write_kv(WANTED_FILE, w)
+        log("SWAP_NOT_NEEDED lobby already " .. cur_id)
+        return
+    end
+    log("SWAP_BEGIN lobby=" .. cur_id .. " wanted=" .. tostring(w.campaign_id))
+    w.swapped = 1; write_kv(WANTED_FILE, w)   -- one attempt per wanted job
+    local job = nil
+    pcall(function()
+        qjm.JobsOnMap:ForEach(function(_, e)
+            local j = e:get()
+            if job == nil and valid(j) and norm(class_name(j:GetId())) == norm(w.campaign_id) then job = j end
+        end)
+    end)
+    if LEVEL_SCAN and not job and w.fps and w.fps ~= "?" then job = find_by_level(qjm, w) end
+    if job then log("SWAP job found") else
+        local cls = find_qp_class(w.campaign_id)
+        if not cls then log("SWAP_FAIL no quickplay class for " .. tostring(w.campaign_id)); return end
+        job = qjm:DEBUG_CreateMission(cls)
+        log("SWAP job created " .. tostring(valid(job) and job:GetFullName()))
+    end
+    if not valid(job) then log("SWAP_FAIL no job object"); return end
+    local ud = 1
+    if cur then pcall(function() ud = tonumber(cur:GetUserDifficulty()) or 1 end) end
+    try("SWAP_CONFIG", function() qjm:SetMissionConfiguration(job, ud, 2) end)
+    try("SWAP_SET", function() log("SWAP SetCurrentJob=" .. tostring(qjm:SetCurrentJob(job))) end)
+    w.qp_id = class_name(job:GetId()); write_kv(WANTED_FILE, w)
+    if create then
+        try("LOBBY_CREATE", function()
+            local gm = nil
+            for _, g in ipairs(FindAllOf("BP_GameMode_Menu_C") or {}) do
+                if valid(g) and not g:GetFullName():find("Default__", 1, true) then gm = g end
+            end
+            if not gm then log("LOBBY_CREATE_FAIL no BP_GameMode_Menu_C"); return end
+            -- 0.6.2: from the Play screen the request only showed once Missions was opened.
+            -- Ask the multiplayer menu widget to open the lobby screen with our mission.
+            local opened = false
+            for _, mb in ipairs(FindAllOf("UMG_MultiplayerMenuBase_C") or {}) do
+                if not opened and valid(mb) and not mb:GetFullName():find("Default__", 1, true) then
+                    opened = pcall(function() mb["Open Multiplayer LobbyWithMission"](mb, job) end)
+                    log("LOBBY_CREATE menu widget open=" .. tostring(opened))
+                end
+            end
+            if not opened then gm:RequestMissionLobby(job) end
+            log("LOBBY_CREATE requested Invite Only lobby for " .. tostring(class_name(job:GetId())))
+            -- Press Continue once the intro screen is actually on screen (up to ~10 s).
+            local tries = 0
+            local function press()
+                tries = tries + 1
+                for _, wdg in ipairs(FindAllOf("UMG_MultiplayerLobby_Intro_C") or {}) do
+                    if valid(wdg) and not wdg:GetFullName():find("Default__", 1, true) then
+                        local vis = false
+                        pcall(function() vis = wdg:IsVisible() end)
+                        if vis then wdg:OnContinue(); log("LOBBY_CONTINUE pressed after " .. tries); return end
+                    end
+                end
+                if tries < 20 then
+                    ExecuteWithDelay(500, function() ExecuteInGameThread(function() try("LOBBY_CONTINUE", press) end) end)
+                else
+                    log("LOBBY_CONTINUE intro screen never visible")
+                end
+            end
+            ExecuteWithDelay(500, function() ExecuteInGameThread(function() try("LOBBY_CONTINUE", press) end) end)
+        end)
+    end
+    ExecuteWithDelay(1500, function()
+        ExecuteInGameThread(function()
+            try("SWAP_AFTER", function()
+                local m2 = qjm.CurrentMission
+                log("SWAP_AFTER current=" .. tostring(valid(m2) and class_name(m2:GetId())))
+            end)
+        end)
+    end)
+end
+
+local function on_prep(ctx, name)
+    if debounced("prep") then return end
+    ExecuteWithDelay(1000, function()
+        ExecuteInGameThread(function()
+            try("PREP", function()
+                local _, job, id = current_job()
+                if job then
+                    log("PREP_OPEN job=" .. tostring(id))
+                    local c = read_capture()
+                    local has_result = c and c.consumed == 0 and capture_matches(c, id)
+                    if not has_result and id then set_wanted(id, job) end
+                end
+                apply(false)
+            end)
+        end)
+    end)
+end
+
+-- lazy BP hooks (BP classes load with their map; native hooks hang this game) ----------
+local hooks = {
+    { path = QP_STATE .. ":PrepareDebriefData", cb = on_debrief },
+    { path = QP_STATE .. ":ProcessMissionResults", cb = on_debrief },
+    { path = PREP .. ":UpdateMissionInfo", cb = on_prep },
+    { path = PREP .. ":Construct", cb = on_prep },
+}
+local function refresh_hooks()
+    for _, h in ipairs(hooks) do
+        local fn = StaticFindObject(h.path)
+        local addr = nil
+        if fn ~= nil and fn:IsValid() then addr = fn:GetAddress() end
+        -- Register once per path: re-registering stacked 20+ hooks on the same function
+        -- (all fired) and is the likely cause of the 0.3.0 crash.
+        if addr ~= nil and h.addr == nil then
+            local ok = pcall(function()
+                local name = h.path:match(":(.+)$")
+                RegisterHook(h.path, function(ctx) h.cb(ctx, name) end)
+            end)
+            if ok then h.addr = addr; log("HOOKED " .. h.path:match("([%w_]+:[%w_]+)$")) end
+        end
+    end
+end
+-- Prep hooks did not fire in 0.2.0: while a capture is pending, poll for the selected matching job.
+local function pending_capture()
+    local c = read_capture()
+    return c ~= nil and c.consumed == 0 and c.result == 2
+end
+LoopAsync(250, function()
+    ExecuteInGameThread(function()
+        pcall(refresh_hooks)
+        if not applying and pending_capture() then try("POLL_APPLY", function() apply(false) end) end
+        local w = read_kv(WANTED_FILE)
+        if w and w.swapped == 0 then try("POLL_SWAP", try_swap) end
+    end)
+    return false
+end)
+
+-- manual fallback ------------------------------------------------------------
+local function state()
+    local _, job, id = current_job()
+    log("STATE job=" .. tostring(id) .. " capture=" .. tostring((read_capture() or {}).qp_id))
+    campaign_numbers("STATE")
+    local gs = FindFirstOf("BP_GameState_QuickplayMenu_C")
+    if valid(gs) then try("STATE_QP", function() capture_from_state(gs, "f5") end) end
+end
+-- Ctrl+Alt+H in a campaign job's preparation: remember the job, jump to the multiplayer menu;
+-- the swap poll then opens the Invite Only lobby and presses Continue.
+local function host_coop()
+    local jm, job, id = current_job()
+    if not job or not id then log("HOST_ABORT open a campaign job's preparation first"); return end
+    if not JOBMAP[id] and not find_qp_class(id) then log("HOST_ABORT no quickplay version of " .. id); return end
+    local w = read_kv(WANTED_FILE)
+    if w and w.campaign_id == id then w.swapped = 0; write_kv(WANTED_FILE, w) end
+    set_wanted(id, job)
+    -- 0.6.0 GameplayStatics.OpenLevel hung on the loading screen; 0.6.2 "Quit To Menu" did
+    -- nothing. The pause menu's own quit uses the async loader BF_Loading.IGS_OpenLevel
+    -- (OpenLevel + Activate), which also drives the loading screen. Target the multiplayer menu.
+    pcall(function() StaticFindObject("/Script/Engine.Default__GameplayStatics"):SetGamePaused(jm, false) end)
+    local loader = StaticFindObject("/Script/BF_Loading.Default__IGS_OpenLevel")
+    if not valid(loader) then log("HOST_ABORT no IGS_OpenLevel"); return end
+    -- Back to the 0.8.0 one-load jump (user's choice). Its lobby had no invites because the
+    -- title screen's Play also runs CreateBaseSession; the swap poll now does that on arrival.
+    -- (Default boss/cash in that test came from the quickplay profile reset ~20:57 UTC, earlier.)
+    local w2 = read_kv(WANTED_FILE) or {}
+    w2.need_session = 1; write_kv(WANTED_FILE, w2)
+    -- Invites need the online sign-in that the title screen's Play does first (confirmed:
+    -- pressing Play once at startup fixes invites). Same call: LoginUser(PC, "", "", "").
+    local signed = false
+    try("HOST_LOGIN", function()
+        local pc = nil
+        for _, p in ipairs(FindAllOf("PlayerController") or {}) do
+            if valid(p) and not p:GetFullName():find("Default__", 1, true) then pc = p end
+        end
+        local proxy = StaticFindObject("/Script/AdvancedSessions.Default__LoginUserCallbackProxy")
+        local req = proxy:LoginUser(jm, pc, "", "", "")
+        if valid(req) then req:Activate(); signed = true; log("HOST_LOGIN requested") end
+    end)
+    local function go()
+        local action = loader:OpenLevel(jm, FName("MultiplayerMenu"), true, "")
+        if not valid(action) then log("HOST_ABORT OpenLevel returned no action"); return end
+        log("HOST loading MultiplayerMenu via IGS_OpenLevel for " .. id)
+        action:Activate()
+    end
+    if signed then
+        ExecuteWithDelay(1500, function() ExecuteInGameThread(function() try("HOST", go) end) end)
+    else
+        go()
+    end
+end
+
+local title_seen = 0
+do  -- a hosting request never survives a game restart
+    local w = read_kv(WANTED_FILE)
+    if w and w.hosting == 1 then w.hosting = 0; write_kv(WANTED_FILE, w) end
+end
+local function host_stage_menu()
+    local w = read_kv(WANTED_FILE)
+    if not w or w.hosting ~= 1 then return end
+    local ts = nil
+    for _, t in ipairs(FindAllOf("UMG_MainMenu_TitleScreen_C") or {}) do
+        if valid(t) and not t:GetFullName():find("Default__", 1, true) then ts = t end
+    end
+    if not ts then title_seen = 0; return end
+    title_seen = title_seen + 1
+    if title_seen < 2 then return end
+    w.hosting = 0; write_kv(WANTED_FILE, w)
+    -- Disabled after the quickplay profile reset (2026-11-30): never press Play for the user.
+    log("HOST auto Play disabled")
+end
+LoopAsync(2000, function()
+    ExecuteInGameThread(function() try("HOST_MENU", host_stage_menu) end)
+    return false
+end)
+-- Ctrl+Alt+H: jump from campaign preparation to the co-op lobby (0.8.0, game loader).
+if Key.H ~= nil then
+    RegisterKeyBind(Key.H, mods, function() ExecuteInGameThread(function() try("HOST", host_coop) end) end)
+end
+
+RegisterKeyBind(Key.F5, mods, function() ExecuteInGameThread(function() try("F5", state) end) end)
+RegisterKeyBind(Key.F6, mods, function() ExecuteInGameThread(function() try("F6", function() apply(true) end) end) end)
+log("BOOT jobmap entries=" .. (function() local n = 0; for _ in pairs(JOBMAP) do n = n + 1 end; return n end)())
+log("BOOT version=" .. VERSION .. " auto capture+apply; F5 state, F6 force apply")

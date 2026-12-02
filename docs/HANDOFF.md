@@ -1,0 +1,44 @@
+# Rockay Together handoff
+
+Updated 2026-12-01.
+
+**Current step:** MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
+work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
+next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.9.5;
+story probe: `mvp/RockayStoryProbe` 0.1.7 (Ctrl+Alt+F7/F10/F11).
+Saves are unencrypted zlib-compressed JSON with no account binding found
+([005](experiments/005-save-portability.md)); an edited, re-encoded career
+loads in game. Guest copy test pending.
+ModKit research (menus, save reload, story graphs): [modkit-campaign-coop.md](modkit-campaign-coop.md).
+
+## Resume
+
+1. Read [POC_PLAN.md](../POC_PLAN.md) and [AGENTS.md](../AGENTS.md).
+2. Read the latest note in `docs/experiments/` and continue from its next step.
+
+## Setup
+
+- Steam 25106786, UE4SS-CB 3.0.1 Patch 4 (d935b5b), Lua 5.4.
+- `<WIN64>` is `CrimeBoss\Binaries\Win64` inside the Steam game folder.
+  Mods live in `<WIN64>\Mods\`; the log is `<WIN64>\UE4SS.log`.
+- Installed read-only probe: `0.0.3-poc03.5`, source in
+  [poc/01_runtime_access](../poc/01_runtime_access/RockayTogetherPOC01/Scripts/).
+  Ctrl+Alt+F8 captures campaign preparation; Ctrl+Alt+F9 captures the
+  quickplay lobby.
+- Saves: `%USERPROFILE%\Saved Games\CrimeBoss`. Verified backup with one
+  pending Gas Station job: `.local/backups/pre-poc03-launch-context-2026-11-30/`.
+  Restore it to reset an experiment.
+- Gas Station IDs: campaign `BP_mm_ROB_GasStation_DowntownCenter_MissionID_C`,
+  quickplay `BP_Quick_mm_ROB_GasStation_DowntownCenter_1_MissionID_C`
+  (Missions → Small Jobs → Shops).
+- Known issue: script hooks registered before campaign travel failed to
+  unregister. Register hooks after travel, or accept it for the MVP.
+
+## Checks
+
+```powershell
+$runtime = Get-Content .local/handoff-runtime.json -Raw | ConvertFrom-Json
+& $runtime.python -B tools/test_poc01.py
+```
+
+Optional for experiment code. See [development](development.md).
