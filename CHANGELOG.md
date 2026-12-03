@@ -1,6 +1,6 @@
 # Changelog
 
-## Experiment 010 — turf wars: apply works, fight is empty (2026-12-03)
+## Experiment 010 — turf wars: apply works, fight stays empty (2026-12-03)
 
 - RockayBridge 0.13.0 (issue #8): after the return the bridge also finds turf wars
   (`TurfWarsOnMap`) and picks the one on the wanted tile. A turf war won from a quickplay lobby
@@ -8,6 +8,9 @@
 - RockayStoryProbe 0.1.9–0.2.2: F7 records the job's tile and F11 passes it on; F11 also sends the
   warzone numbers (`MetaData.SmallHit.WZA/WZD.*`). The level still spawns no enemies or allies.
   A native hook on the static `SetMetaData` (0.2.0) hung the game and is gone.
+- RockayStoryProbe 0.2.4: Ctrl+Alt+F8 dumps the mission's Meta2FPS struct. A bridged turf war
+  starts as quickplay (`StartupSource` 2, tiers unset), which most likely skips the warzone
+  setup; writing the struct back from Lua wipes it. Turf wars stay solo for the MVP.
   [010](docs/experiments/010-turf-wars.md)
 
 ## Experiment 008 — story results: C1 works, C2 untested (2026-12-02)

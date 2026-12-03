@@ -3,13 +3,14 @@
 Updated 2026-12-02.
 
 **Current step:** issue #8, turf wars ([010](experiments/010-turf-wars.md), RockayBridge 0.13.0,
-RockayStoryProbe 0.2.2): a turf war won in a quickplay lobby applies (the tile changes hands),
-but the fight spawns no enemies. Waiting on a decision: play turf wars solo, or dig further.
+RockayStoryProbe 0.2.4): a turf war won in a quickplay lobby applies (the tile changes hands),
+but the fight spawns no enemies: quickplay starts it as a quickplay mission, and UE4SS cannot
+rewrite that start data. Turf wars stay solo for the MVP; a ModKit mod could revisit it.
 Issue #2 (guest mirror) is in PR #17.
 MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
 next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.13.0 (Ctrl+Alt+H host, C back to campaign);
-story probe: `mvp/RockayStoryProbe` 0.2.2 (Ctrl+Alt+F7/F10/F11).
+story probe: `mvp/RockayStoryProbe` 0.2.4 (Ctrl+Alt+F7/F10/F11).
 Saves are unencrypted zlib-compressed JSON with no account binding found
 ([005](experiments/005-save-portability.md)); an edited, re-encoded career
 loads in game. Guest copy test pending.
