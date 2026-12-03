@@ -1,11 +1,12 @@
 # Rockay Together handoff
 
-Updated 2026-12-02.
+Updated 2026-12-03.
 
-**Current step:** issue #1 done as far as testable (RockayBridge 0.12.0, [008](experiments/008-story-results.md)): story out-parameters reach the campaign; a story
-branch and zero-pay jobs still need a later-campaign career. Next per the
-[roadmap](https://github.com/DasNeo/RockayTogether/issues/14): #2 guest mirror (Solo batch 2).
-MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
+**Current step:** issue #2, guest mirror ([009](experiments/009-full-mirror.md), `mvp/RockayLiveSync` 0.4.2):
+cash, jobs, day, crew, stash, tiles, turf wars, heat and army mirror in place from a swapped
+career (Ctrl+Shift+F12). Open: the goal manager `Load` errors, and story state is unverified.
+Issue #1 is done as far as testable (RockayBridge 0.12.0, [008](experiments/008-story-results.md)).
+MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); 009 extends it to the other managers. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
 next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.12.0 (Ctrl+Alt+H host, C back to campaign);
 story probe: `mvp/RockayStoryProbe` 0.1.8 (Ctrl+Alt+F7/F10/F11).
