@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.3.0"
+local VERSION = "0.3.1"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -191,18 +191,39 @@ end
 -- turf wars (0.2.0) ---------------------------------------------------------------------
 local TH_PATH = "/Script/Common_Save.Default__IGS_MetaTransferHandler"
 local function gtag(s) return { TagName = FName(s) } end
--- 0.2.1: a native hook on the static SetMetaData (0.2.0) broke the next Blueprint call and hung the
--- game on quit. Read the numbers directly instead: the turf war's own soldier count, and the city
--- map's army size for the war tile (out parameters through a table).
-local function out_value(o, keys)
-    for _, k in ipairs(keys) do
-        local v = o[k]
-        if v ~= nil then
-            local n = tonumber(get(function() return v:get() end, v))
-            if n then return n end
-        end
+-- 0.3.1: the real values for a turf war, from the campaign's own functions.
+-- Army numbers: the campaign's ApplyPlayerSoldierAmount / ApplyEnemyStrength set them with
+-- SetMetaData, then we read them back from the live transfer handler's MetaData map.
+-- Out-parameter calls failed in 010, so the start-struct values use single-return functions.
+local function find_handler()
+    for _, h in ipairs(FindAllOf("IGS_MetaTransferHandler") or {}) do
+        if live(h) then return h end
     end
     return nil
+end
+
+local function num(v)
+    if v == nil then return nil end
+    local n = tonumber(v)
+    if n then return n end
+    if type(v) == "userdata" then return tonumber(get(function() return v:get() end, nil)) end
+    return nil
+end
+
+local function read_meta_map(h)
+    local r, n = {}, 0
+    if not h then log("TW MetaData map: no live handler"); return r end
+    log("TW MetaData map read start")
+    local ok, err = pcall(function()
+        h.MetaData:ForEach(function(k, v)
+            local key = k:get()
+            local name = key.TagName:ToString()
+            r[name] = num(v:get())
+            n = n + 1
+        end)
+    end)
+    log("TW MetaData map ok=" .. tostring(ok) .. " entries=" .. n .. (ok and "" or " " .. tostring(err)))
+    return r
 end
 
 -- Returns "tag:value;tag:value" for a turf war, nil for any other job.
@@ -211,42 +232,63 @@ local function turf_meta(jm, cur)
     if not war then return nil end
     local ty = tonumber(get(function() return cur:GetType() end, -1)) or -1
     local p = "MetaData.SmallHit." .. ((ty == 1) and "WZA" or "WZD")
-    local parts = {}
-    local soldiers = tonumber(get(function() return cur:GetPLayersSoldiersAmount() end, nil))
-    if soldiers then parts[#parts + 1] = p .. ".Heisters.Amount:" .. soldiers end
-    local cm = first_live("BP_CityMapComponent_C")
-    local gang = nil
-    if cm then
-        local o = {}
-        local ok, err = pcall(function() cm:GetEnemyGangFromTurfMission(cur, o) end)
-        gang = o.Gang
-        if gang ~= nil then gang = get(function() return gang:get() end, gang) end
-        log("TW enemy gang ok=" .. tostring(ok) .. " gang=" .. tostring(gang) .. (ok and "" or " " .. tostring(err)))
-        local a = {}
-        ok, err = pcall(function() cm:GetAiArmySizeOnTile(cur:GetWarTile(), gang or 0, a) end)
-        local size = out_value(a, { "AiArmySize" })
-        local spawn_ai = out_value(a, { "ConcurrentlySpawnedAiSoldiers" })
-        local spawn_pl = out_value(a, { "ConcurrentlySpawnedPlayerSoldiers" })
-        log("TW army ok=" .. tostring(ok) .. " size=" .. tostring(size) .. " spawn_ai=" .. tostring(spawn_ai)
-            .. " spawn_players=" .. tostring(spawn_pl) .. (ok and "" or " " .. tostring(err)))
-        if size then parts[#parts + 1] = p .. ".Enemy.Amount:" .. size end
-        if spawn_ai then parts[#parts + 1] = p .. ".Enemy.SpawnAmount:" .. spawn_ai end
-        if spawn_pl then parts[#parts + 1] = p .. ".Heisters.SpawnAmount:" .. spawn_pl end
+    local function tg(s) return gtag(p .. s) end
+    log("TW soldiers on the job=" .. tostring(get(function() return cur:GetPLayersSoldiersAmount() end, nil)))
+    local ok, err = pcall(function() jm:ApplyPlayerSoldierAmount(tg(".Heisters.Amount"), cur) end)
+    if not ok then
+        log("TW ApplyPlayerSoldierAmount(tag, mission) failed " .. tostring(err))
+        ok, err = pcall(function() jm:ApplyPlayerSoldierAmount(cur, tg(".Heisters.Amount")) end)
     end
-    -- 0.2.2: the out-parameter reads fail in UE4SS and the soldier count read 0. Fill the gaps with
-    -- fixed numbers to see whether these values reach the level at all.
-    local have = table.concat(parts, ";")
-    local fixed = { { ".Heisters.Amount", 20 }, { ".Enemy.Amount", 30 }, { ".Enemy.SpawnAmount", 8 },
+    log("TW ApplyPlayerSoldierAmount ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
+    ok, err = pcall(function()
+        jm:ApplyEnemyStrength(cur, tg(".Enemy.Amount"), tg(".Enemy.SpawnAmount"), tg(".Heisters.SpawnAmount"))
+    end)
+    log("TW ApplyEnemyStrength ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
+    local vals = read_meta_map(find_handler())
+    local parts = {}
+    -- Fixed fallbacks (0.2.2, worked in 011) for anything the campaign did not give us.
+    local wanted = { { ".Heisters.Amount", 20 }, { ".Enemy.Amount", 30 }, { ".Enemy.SpawnAmount", 8 },
         { ".Heisters.SpawnAmount", 6 } }
-    for _, f in ipairs(fixed) do
-        local t = p .. f[1]
-        local cur_v = tonumber(have:match(t:gsub("%.", "%%.") .. ":(%-?%d+)"))
-        if not cur_v or cur_v <= 0 then
-            for i, part in ipairs(parts) do if part:find(t .. ":", 1, true) == 1 then table.remove(parts, i); break end end
-            parts[#parts + 1] = t .. ":" .. f[2]
-        end
+    for _, w in ipairs(wanted) do
+        local v = vals[p .. w[1]]
+        local src = "campaign"
+        if not v or v <= 0 then v, src = w[2], "fallback" end
+        parts[#parts + 1] = p .. w[1] .. ":" .. v
+        log("TW " .. p .. w[1] .. "=" .. v .. " (" .. src .. ")")
     end
     log("TW war_tile=" .. war .. " type=" .. ty .. " meta=" .. table.concat(parts, ";"))
+    return table.concat(parts, ";")
+end
+
+-- Returns "Field:value;..." for the start struct, from the campaign job manager.
+local function turf_fps(jm, cur)
+    local r = {}
+    local function put(field, label, fn)
+        local ok, v = pcall(fn)
+        local n = ok and num(v) or nil
+        log("TW fps " .. field .. " via " .. label .. " ok=" .. tostring(ok) .. " value=" .. tostring(n)
+            .. (ok and "" or " " .. tostring(v)))
+        if n and r[field] == nil then r[field] = n end
+    end
+    put("PrimaryEnemyVariation", "GetPrimaryEnemyVariationFromMission", function() return jm:GetPrimaryEnemyVariationFromMission(cur) end)
+    if r.PrimaryEnemyVariation then
+        put("PrimaryEnemyTier", "GetEnemyTier", function() return jm:GetEnemyTier(cur, r.PrimaryEnemyVariation) end)
+    end
+    put("AllyVariation", "GetAllyVariation", function() return cur:GetAllyVariation() end)
+    put("AllyTier", "GetWarzoneAllyTier", function() return jm:GetWarzoneAllyTier(cur) end)
+    if r.AllyVariation and r.AllyTier == nil then
+        put("AllyTier", "GetEnemyTier(ally)", function() return jm:GetEnemyTier(cur, r.AllyVariation) end)
+    end
+    put("ScenarioDifficulty", "CalculateDifficultyForMission", function() return jm:CalculateDifficultyForMission(cur) end)
+    put("FPSDifficulty", "GetFPS_DifficultyForMission", function() return jm:GetFPS_DifficultyForMission(cur) end)
+    put("Heat", "CalculateHeatState", function() return jm:CalculateHeatState(cur, true) end)
+    local pm = first_live("IGS_PlayerManagerBaseComponent")
+    if pm then put("Respect", "GetPlayerRespect", function() return pm:GetPlayerRespect() end) end
+    put("HubVariant", "FPSMissionInfo.BackdropType", function() return cur:GetFPSMissionInfo().BackdropType end)
+    local parts = {}
+    for k, v in pairs(r) do parts[#parts + 1] = k .. ":" .. v end
+    table.sort(parts)
+    log("TW fps=" .. table.concat(parts, ";"))
     return table.concat(parts, ";")
 end
 
@@ -399,6 +441,7 @@ local function campaign_dump()
                 pick.tile = get(function() return cur:GetOwningTile().TagName:ToString() end, "") or ""
                 local meta = turf_meta(jm, cur)
                 if meta then pick.turf_meta = meta end
+                if meta then pick.turf_fps = turf_fps(jm, cur) end
             end
             write_kv(CAND_FILE, pick)
             log("CANDIDATE campaign=" .. pick.campaign_id .. " qp=" .. (pick.qp_id ~= "" and pick.qp_id or "none")
@@ -740,8 +783,10 @@ end
 local function m2f_poke(why)
     local v = variant()
     if v == "off" then log("POKE " .. why .. " variant off, skipped"); return end
-    local ref = read_kv(DIR .. "meta2fps_campaign.txt")
-    if not ref then log("POKE " .. why .. " no meta2fps_campaign.txt"); return end
+    local ref = read_kv(DIR .. "meta2fps_campaign.txt") or {}
+    local c = read_kv(CAND_FILE) or {}
+    local real = {}
+    for k, n in tostring(c.turf_fps or ""):gmatch("(%w+):(%-?%d+)") do real[k] = tonumber(n) end
     local h, s = live_m2f()
     if not s then log("POKE " .. why .. " no live Meta2FPSData (handler=" .. tostring(h ~= nil) .. ")"); return end
     log("POKE " .. why .. " variant " .. v .. " before " .. m2f_live_line(s))
@@ -750,16 +795,15 @@ local function m2f_poke(why)
     if v == "B" then for _, f in ipairs(POKE_B) do fields[#fields + 1] = f end end
     local bad = {}
     for _, f in ipairs(fields) do
-        local n = tonumber(ref[f])
+        local n = real[f] or tonumber(ref[f])
         if n then
             local ok, err = pcall(function() s[f] = n end)
             if not ok then bad[#bad + 1] = f .. ":" .. tostring(err) end
         end
     end
     if #bad > 0 then log("POKE " .. why .. " failed " .. table.concat(bad, " ")) end
-    log("POKE " .. why .. " after  " .. m2f_live_line(s))
-    local c = read_kv(CAND_FILE)
-    if c and c.turf_meta then send_meta(h, c.turf_meta) end
+    log("POKE " .. why .. " after  " .. m2f_live_line(s) .. " (real: " .. tostring(c.turf_fps or "none") .. ")")
+    if c.turf_meta then send_meta(h, c.turf_meta) end
 end
 
 
@@ -782,13 +826,6 @@ on_turf_lobby = function()
     turf_armed = true
     if hooks_armed then return end
     hooks_armed = true
-    local travel = "/Game/00_Main/Core/GameModes/BP_GameState_QuickplayMenu.BP_GameState_QuickplayMenu_C:Multicast_OnServerTravel"
-    local ok, err = pcall(function()
-        RegisterHook(travel, function()
-            if turf_armed then try("POKE_TRAVEL", function() m2f_poke("travel") end) end
-        end)
-    end)
-    log("POKE hook server travel ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
     local ok2, err2 = pcall(function()
         NotifyOnNewObject("/Script/BF_FrameworkGame.IGS_GameStateGame", function()
             if turf_armed then try("POKE_LEVEL", function() m2f_poke("level") end) end

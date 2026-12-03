@@ -66,3 +66,26 @@ The `POKE` lines are in `Mods/RockayStoryProbe/lobby_log.txt`.
   and save that, instead of a hand-made dump.
 - The lobby-exit hook can go; keep only the level-load patch.
 - Then move the patch from the probe into RockayBridge, and try it with a guest.
+
+## Round 2 (RockayStoryProbe 0.3.1): the attacked tile's real values
+
+F7 now asks the campaign for the open turf war's values instead of relying on the fixed dump:
+- **Start struct** (`turf_fps` in `candidate.txt`), from single-return functions on the campaign
+  job manager, the same ones `PrepareMeta2FPS_Data` uses:
+  - enemy gang `GetPrimaryEnemyVariationFromMission` and its tier `GetEnemyTier`;
+  - ally gang `GetAllyVariation`, ally tier `GetWarzoneAllyTier` (or `GetEnemyTier` for the ally gang);
+  - `CalculateDifficultyForMission`, `GetFPS_DifficultyForMission`, `CalculateHeatState`,
+    `GetPlayerRespect`, and the hub variant from the mission info.
+- **Army numbers** (`turf_meta`): F7 runs the campaign's own `ApplyPlayerSoldierAmount` and
+  `ApplyEnemyStrength`, which set them with `SetMetaData`, then reads them back from the live
+  handler's `MetaData` map.
+
+Every value falls back to the earlier one (campaign dump or the fixed numbers), and the log says
+which source each value came from (`TW fps …`, `TW MetaData.SmallHit… (campaign|fallback)`).
+The level-load patch uses `turf_fps` first. The lobby-exit hook is gone.
+
+**Risk:** reading the `MetaData` map (a TMap) from Lua is new. If F7 crashes the game, the last
+line in `lobby_log.txt` is `TW MetaData map read start`.
+
+**Steps:** as in round 1 with variant A. If you can, pick a different tile and gang than in
+round 1. Before F7, assign soldiers in the preparation if the game lets you.
