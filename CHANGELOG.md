@@ -1,5 +1,15 @@
 # Changelog
 
+## Experiment 010 — turf wars: apply works, fight is empty (2026-12-03)
+
+- RockayBridge 0.13.0 (issue #8): after the return the bridge also finds turf wars
+  (`TurfWarsOnMap`) and picks the one on the wanted tile. A turf war won from a quickplay lobby
+  hands the tile to Baker.
+- RockayStoryProbe 0.1.9–0.2.2: F7 records the job's tile and F11 passes it on; F11 also sends the
+  warzone numbers (`MetaData.SmallHit.WZA/WZD.*`). The level still spawns no enemies or allies.
+  A native hook on the static `SetMetaData` (0.2.0) hung the game and is gone.
+  [010](docs/experiments/010-turf-wars.md)
+
 ## Experiment 008 — story results: C1 works, C2 untested (2026-12-02)
 
 - RockayBridge 0.12.0 (issue #1). C1: before the apply, the bridge sets the story out-parameters

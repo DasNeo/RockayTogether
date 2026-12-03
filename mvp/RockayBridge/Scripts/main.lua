@@ -2,7 +2,7 @@
 -- to the campaign when the debrief's Continue is pressed (0.11.0, B1) and apply the result there
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.12.0-mvp"
+local VERSION = "0.13.0-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -619,22 +619,39 @@ end
 
 -- B2: apply a pending capture as soon as the campaign map is up -------------------------
 local map_polls, load_gave_up = 0, nil
+-- 0.13.0 (issue #8): turf wars live in TurfWarsOnMap, are rebuilt per tile on every map load and
+-- share mission IDs across tiles, so also search there and prefer the job on the wanted tile.
+local function job_tile(j)
+    local ok, t = pcall(function() return j:GetOwningTile().TagName:ToString() end)
+    return ok and t or ""
+end
+
 local function find_map_job(c, jm)
     local w = read_kv(WANTED_FILE) or {}
-    local exact, family = nil, nil
-    pcall(function()
-        jm.JobsOnMap:ForEach(function(_, e)
-            local j = e:get()
-            if valid(j) then
-                local id = class_name(j:GetId())
-                if id and capture_matches(c, id) then
-                    local t = { jm = jm, job = j, id = id }
-                    if id == w.campaign_id then exact = exact or t else family = family or t end
+    local want_tile = tostring(w.tile or "")
+    local on_tile, exact, family = nil, nil, nil
+    for _, list in ipairs({ "JobsOnMap", "TurfWarsOnMap" }) do
+        pcall(function()
+            jm[list]:ForEach(function(_, e)
+                local j = e:get()
+                if valid(j) then
+                    local id = class_name(j:GetId())
+                    if id and capture_matches(c, id) then
+                        local t = { jm = jm, job = j, id = id, list = list }
+                        if id == w.campaign_id then
+                            exact = exact or t
+                            if want_tile ~= "" and job_tile(j) == want_tile then on_tile = on_tile or t end
+                        else
+                            family = family or t
+                        end
+                    end
                 end
-            end
+            end)
         end)
-    end)
-    return exact or family
+    end
+    local hit = on_tile or exact or family
+    if hit then log("MAP_JOB " .. hit.id .. " in " .. hit.list .. " tile=" .. job_tile(hit.job) .. " wanted=" .. want_tile) end
+    return hit
 end
 
 local function apply_on_load()

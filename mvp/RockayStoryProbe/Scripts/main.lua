@@ -6,7 +6,13 @@
 --                picked by F7, and tell RockayBridge so its normal capture/apply works.
 -- Read-only on the campaign except that F7 builds throwaway mission objects through the
 -- mission databases' own getters. Does not touch RockayBridge's keys or code.
-local VERSION = "0.1.8"
+-- 0.1.9 (issue #8): F7 also records the current job's map tile, and F11 passes it on, so the
+-- bridge can tell turf wars with the same mission ID apart.
+-- 0.2.0 (experiment 010): a turf war from quickplay had no enemies or soldiers. The campaign sends
+-- their numbers with IGS_MetaTransferHandler.SetMetaData before launch (ApplyPlayerSoldierAmount,
+-- ApplyEnemyStrength). F7 runs those two for the open turf war, catches the values with a hook
+-- and stores them in candidate.txt; F11 sends them again before the lobby opens.
+local VERSION = "0.2.2"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -178,6 +184,77 @@ local function hook_story_events()
 end
 
 -- Ctrl+Alt+F7: campaign dump -----------------------------------------------------------
+-- turf wars (0.2.0) ---------------------------------------------------------------------
+local TH_PATH = "/Script/Common_Save.Default__IGS_MetaTransferHandler"
+local function gtag(s) return { TagName = FName(s) } end
+-- 0.2.1: a native hook on the static SetMetaData (0.2.0) broke the next Blueprint call and hung the
+-- game on quit. Read the numbers directly instead: the turf war's own soldier count, and the city
+-- map's army size for the war tile (out parameters through a table).
+local function out_value(o, keys)
+    for _, k in ipairs(keys) do
+        local v = o[k]
+        if v ~= nil then
+            local n = tonumber(get(function() return v:get() end, v))
+            if n then return n end
+        end
+    end
+    return nil
+end
+
+-- Returns "tag:value;tag:value" for a turf war, nil for any other job.
+local function turf_meta(jm, cur)
+    local war = get(function() return cur:GetWarTile().TagName:ToString() end, nil)
+    if not war then return nil end
+    local ty = tonumber(get(function() return cur:GetType() end, -1)) or -1
+    local p = "MetaData.SmallHit." .. ((ty == 1) and "WZA" or "WZD")
+    local parts = {}
+    local soldiers = tonumber(get(function() return cur:GetPLayersSoldiersAmount() end, nil))
+    if soldiers then parts[#parts + 1] = p .. ".Heisters.Amount:" .. soldiers end
+    local cm = first_live("BP_CityMapComponent_C")
+    local gang = nil
+    if cm then
+        local o = {}
+        local ok, err = pcall(function() cm:GetEnemyGangFromTurfMission(cur, o) end)
+        gang = o.Gang
+        if gang ~= nil then gang = get(function() return gang:get() end, gang) end
+        log("TW enemy gang ok=" .. tostring(ok) .. " gang=" .. tostring(gang) .. (ok and "" or " " .. tostring(err)))
+        local a = {}
+        ok, err = pcall(function() cm:GetAiArmySizeOnTile(cur:GetWarTile(), gang or 0, a) end)
+        local size = out_value(a, { "AiArmySize" })
+        local spawn_ai = out_value(a, { "ConcurrentlySpawnedAiSoldiers" })
+        local spawn_pl = out_value(a, { "ConcurrentlySpawnedPlayerSoldiers" })
+        log("TW army ok=" .. tostring(ok) .. " size=" .. tostring(size) .. " spawn_ai=" .. tostring(spawn_ai)
+            .. " spawn_players=" .. tostring(spawn_pl) .. (ok and "" or " " .. tostring(err)))
+        if size then parts[#parts + 1] = p .. ".Enemy.Amount:" .. size end
+        if spawn_ai then parts[#parts + 1] = p .. ".Enemy.SpawnAmount:" .. spawn_ai end
+        if spawn_pl then parts[#parts + 1] = p .. ".Heisters.SpawnAmount:" .. spawn_pl end
+    end
+    -- 0.2.2: the out-parameter reads fail in UE4SS and the soldier count read 0. Fill the gaps with
+    -- fixed numbers to see whether these values reach the level at all.
+    local have = table.concat(parts, ";")
+    local fixed = { { ".Heisters.Amount", 20 }, { ".Enemy.Amount", 30 }, { ".Enemy.SpawnAmount", 8 },
+        { ".Heisters.SpawnAmount", 6 } }
+    for _, f in ipairs(fixed) do
+        local t = p .. f[1]
+        local cur_v = tonumber(have:match(t:gsub("%.", "%%.") .. ":(%-?%d+)"))
+        if not cur_v or cur_v <= 0 then
+            for i, part in ipairs(parts) do if part:find(t .. ":", 1, true) == 1 then table.remove(parts, i); break end end
+            parts[#parts + 1] = t .. ":" .. f[2]
+        end
+    end
+    log("TW war_tile=" .. war .. " type=" .. ty .. " meta=" .. table.concat(parts, ";"))
+    return table.concat(parts, ";")
+end
+
+local function send_meta(ctx, list)
+    local th = StaticFindObject(TH_PATH)
+    if not valid(th) or not list or list == "" then return end
+    for t, v in tostring(list):gmatch("([%w%.]+):(%-?%d+)") do
+        local ok, err = pcall(function() th:SetMetaData(ctx, gtag(t), tonumber(v)) end)
+        log("TW SetMetaData " .. t .. "=" .. v .. " ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
+    end
+end
+
 local busy = false
 local function campaign_dump()
     if busy then log("BUSY"); return end
@@ -314,6 +391,11 @@ local function campaign_dump()
         end
         if pick then
             pick.stamp = os.time()
+            if valid(cur) and pick.campaign_id == cname(get(function() return cur:GetId() end)) then
+                pick.tile = get(function() return cur:GetOwningTile().TagName:ToString() end, "") or ""
+                local meta = turf_meta(jm, cur)
+                if meta then pick.turf_meta = meta end
+            end
             write_kv(CAND_FILE, pick)
             log("CANDIDATE campaign=" .. pick.campaign_id .. " qp=" .. (pick.qp_id ~= "" and pick.qp_id or "none")
                 .. " match=" .. pick.match)
@@ -405,11 +487,12 @@ local function open_lobby()
     local ud = 1
     if valid(cur) then ud = tonumber(get(function() return cur:GetUserDifficulty() end, 1)) or 1 end
     try("F11_CONFIG", function() qjm:SetMissionConfiguration(job, ud, 2) end)
+    if c.turf_meta then send_meta(qjm, c.turf_meta) end
     try("F11_SET", function() log("F11 SetCurrentJob=" .. tostring(qjm:SetCurrentJob(job))) end)
     local qp_id = cname(get(function() return job:GetId() end)) or "?"
     -- Tell RockayBridge which campaign job a win in this lobby belongs to (its wanted.txt format).
     write_kv(BRIDGE_WANTED, { campaign_id = c.campaign_id, qp_id = qp_id, fps = c.fps, scenario = c.scenario,
-        swapped = 1, need_session = 0, story = 1, stamp = os.time() })
+        swapped = 1, need_session = 0, story = 1, tile = c.tile or "", stamp = os.time() })
     log("F11 RockayBridge wanted.txt -> campaign=" .. c.campaign_id .. " qp=" .. qp_id)
     if valid(cur) then log("F11 RESULT lobby switched to " .. qp_id .. " via " .. used.label); return end
     local opened = false
