@@ -1,12 +1,15 @@
 # Changelog
 
-## Experiment 009 — full guest mirror: PASS except goals (2026-12-03)
+## Experiment 009 — full guest mirror: PASS (2026-12-03)
 
 - RockayLiveSync 0.4.2 (issue #2). Ctrl+Shift+F12 mirrors a swapped career in place: cash,
   jobs, day, crew, stash, tile owners, turf wars, heat and army update on the map without a
   level reload. Turf wars are removed before the reload (they doubled otherwise), heat is
   redrawn through `BP_CityMap.UpdateHeatAndInvestigation`, and the army counts are sent with
-  `PlayersArmyAmountUpdated`. Goals still fail to reload.
+  `PlayersArmyAmountUpdated`.
+- RockayLiveSync 0.4.4: goals mirror too. F12 resets the old goal graphs, empties
+  `CurrentGoals` and reloads through `BP_GoalManagerComponent.Initialize` (its `Load` returns a
+  TMap). A whole different career (Gas Station day 1 over Hielo day 5) swaps in with one goal.
   [009](docs/experiments/009-full-mirror.md)
 
 ## Experiment 008 — story results: C1 works, C2 untested (2026-12-02)

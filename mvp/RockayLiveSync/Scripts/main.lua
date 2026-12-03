@@ -22,8 +22,12 @@
 -- 0.4.2: F12 also removes the turf wars before the swap (the city map Load re-attached them as
 --        duplicates), calls the goal Load without an argument, redraws heat through the city map
 --        and sends the army counts from edited.txt; the blanket UI-event loop is gone.
+-- 0.4.3: goals reload through the goal manager custom event Initialize(StartUpMode), which runs
+--        Load and PrepareHiddenGoals; Load itself returns a TMap that UE4SS cannot take.
+-- 0.4.4: Initialize appended the loaded goals to the old ones (both shown). F12 now removes each
+--        old goal story graph (Remove And Reset GoalGraphBy Goal Ref) and empties CurrentGoals first.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.4.2"
+local VERSION = "0.4.4"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -440,6 +444,29 @@ local function redraw_hud()
     end
 end
 
+local function goal_count(g)
+    local n = 0
+    pcall(function() n = #g.CurrentGoals end)
+    return n
+end
+
+local function clear_goals()
+    local g = first_live("BP_GoalManagerComponent_C")
+    if not g then log("F12 no goal manager"); return end
+    local old = {}
+    pcall(function()
+        g.CurrentGoals:ForEach(function(_, e)
+            local x = e:get()
+            if valid(x) then old[#old + 1] = x end
+        end)
+    end)
+    for _, x in ipairs(old) do
+        try("F12 reset goal graph " .. cname(x), function() g["Remove And Reset GoalGraphBy Goal Ref"](g, x) end)
+    end
+    try("F12 empty CurrentGoals", function() g.CurrentGoals:Empty() end)
+    log("F12 goals cleared " .. #old .. " -> " .. goal_count(g))
+end
+
 local function mirror_all()
     local mode = startup_mode()
     if mode == nil then log("F12 LoadFromSaveFile enum value not found, abort"); return end
@@ -454,6 +481,7 @@ local function mirror_all()
         try("F12 RemoveJob turf " .. job_id(j), function() m:RemoveJob(j) end)
     end
     log("F12 removed " .. #tw .. " turf wars, left " .. #turf_wars())
+    clear_goals()
     if not swap_file() or not clear_cache() then return end
     try("F12 finance Load", function() fin():Load(mode) end)
     try("F12 jobs Load", function() m:Load(mode) end)
@@ -465,7 +493,7 @@ local function mirror_all()
         elseif not c then
             log("F12 " .. cls .. " not found")
         elseif try("F12 Load " .. cls, function()
-            if cls == "BP_GoalManagerComponent_C" then c:Load() else c:Load(mode) end
+            if cls == "BP_GoalManagerComponent_C" then c:Initialize(mode) else c:Load(mode) end
         end) then
             log("F12 Load " .. cls .. " ok")
         end
@@ -479,7 +507,7 @@ local function mirror_all()
     ui_refresh()
     pcall(function() ui():CrewUpdated() end)
     redraw_hud()
-    log("F12 turf wars after load " .. #turf_wars())
+    log("F12 turf wars after load " .. #turf_wars() .. ", goals " .. goal_count(first_live("BP_GoalManagerComponent_C")))
     try("F12 HandleAllQueuedMapEvents", function() cm:HandleAllQueuedMapEvents() end)
     ExecuteWithDelay(3000, function()
         ExecuteInGameThread(function()

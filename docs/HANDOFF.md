@@ -2,9 +2,10 @@
 
 Updated 2026-12-03.
 
-**Current step:** issue #2, guest mirror ([009](experiments/009-full-mirror.md), `mvp/RockayLiveSync` 0.4.2):
-cash, jobs, day, crew, stash, tiles, turf wars, heat and army mirror in place from a swapped
-career (Ctrl+Shift+F12). Open: the goal manager `Load` errors, and story state is unverified.
+**Current step:** issue #2, guest mirror ([009](experiments/009-full-mirror.md), `mvp/RockayLiveSync` 0.4.4):
+a whole swapped career mirrors in place (Ctrl+Shift+F12): cash, jobs, day, crew, stash, tiles,
+turf wars, heat, army and goals. Open: running story plotlines are unverified, and the army
+counts must come from the host.
 Issue #1 is done as far as testable (RockayBridge 0.12.0, [008](experiments/008-story-results.md)).
 MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); 009 extends it to the other managers. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));

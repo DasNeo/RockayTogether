@@ -108,3 +108,64 @@ The army counts must come from the host. Reading them from the player manager is
 Goals and story state: find why the goal manager `Load` errors (likely a parameter or return
 value UE4SS can't handle; the ModKit export of `BP_GoalManagerComponent.Load` shows it), and
 test with a save whose story state differs.
+
+## Round 4 (0.4.3): goals
+
+**Why the goal reload failed:** `BP_GoalManagerComponent.Load(StartUpMode)` returns
+`HiddenGoalsData`, a TMap from the save, which UE4SS cannot take. The game itself calls it through
+the custom event `Initialize(StartUpMode)`, which runs `Load` and then
+`PrepareHiddenGoals(HiddenGoalsData)` and returns nothing. 0.4.3 calls `Initialize(0)` instead.
+
+**Test:** the live career is Hielo day 5, and the swap target is the whole `gas-station-day1`
+career, as a guest would receive a different career. The two differ in:
+
+| | Hielo (live) | Gas Station (swap) |
+|---|---|---|
+| Primary goal progress | task 2 = 1, task 3 = 22 | task 2 = 0, task 3 = 2 |
+| Finished / seen goals | 3 / 28 | 0 / 0 |
+| Running plotline | The Hidden Vault flow | none |
+| Day, cash | 5, 343,499 | 1, 135,000 |
+| Crew | Runway, Cracker, Mozart, Silver, Baker | Ropes |
+| Baker tiles | 22 | 2 |
+| Army, heat | 77, VeryHigh | 30 (sidecar), VeryLow |
+
+### Round 4 result (0.4.3, 18:21)
+
+- The goal reload now runs without error (`Initialize`).
+- **The primary goal is listed twice, once with the old progress (22) and once with the new.**
+  `Initialize` appends the loaded goals to `CurrentGoals` and never clears the old ones.
+- The Goals screen offers to set another goal. The Gas Station career doesn't
+  offer that on day 1, so it came from the duplicate goal.
+- Crew: Baker, Cracker, Ropes, Slash, Smokey. The Gas Station save has Ropes (unique) and
+  Slash and Smokey (generic), and Cracker among the unlocked characters. A fresh campaign also shows Baker,
+  Cracker and three random recruits, so the default crew is not all in `uniqueCrewHeisters`;
+  the mirrored crew is plausible.
+- Everything else matched the Gas Station career: day 1, 135,000 cash, its four jobs, 3 turf
+  wars, heat state 1.
+
+## Round 5 (0.4.4): clear the old goals first
+
+F12 now, before the swap:
+1. resets each old goal's story graph with `Remove And Reset GoalGraphBy Goal Ref`, which deletes
+   it from the event manager's graph pool;
+2. empties `CurrentGoals`;
+3. then runs `Initialize`.
+
+Result (18:26): the maintainer reported "worked": the primary goal is listed once, with the Gas
+Station progress. Log: `goals cleared 1 -> 0`, then 1 goal after `Initialize`. F8 (event
+manager `Load`) afterwards ran without error. The Hidden Vault plotline was running in the Hielo
+career and not in Gas Station; nothing visible broke, but whether its graph stopped is not
+checked. Saves restored from the backup; all hashes match.
+
+## Result, updated
+
+Goals now mirror too: reset the old goal graphs, empty `CurrentGoals`, then
+`BP_GoalManagerComponent.Initialize(0)`. A whole different career swaps in without a level
+reload, with one goal and the right map, crew, cash, day, heat and army.
+
+Still open for #2:
+- **Story graphs and plotlines:** the event manager `Load` runs, but nobody has checked that a
+  running plotline stops or starts with the swap. That needs a save pair where a story step is
+  visibly different, such as an active story job.
+- **Army counts** come from a sidecar file; they have to come from the host.
+- Black market, random events and boss level reload without errors but weren't checked on screen.
