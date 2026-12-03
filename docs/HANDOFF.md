@@ -2,12 +2,12 @@
 
 Updated 2026-12-02.
 
-**Current step:** issue #12 passed for the host: from the quickplay debrief's Continue straight
-back to the campaign with the result applied ([007](experiments/007-straight-back-to-campaign.md)).
-Next per the [roadmap](https://github.com/DasNeo/RockayTogether/issues/14): #1 story results.
+**Current step:** issue #1 done as far as testable (RockayBridge 0.12.0, [008](experiments/008-story-results.md)): story out-parameters reach the campaign; a story
+branch and zero-pay jobs still need a later-campaign career. Next per the
+[roadmap](https://github.com/DasNeo/RockayTogether/issues/14): #2 guest mirror (Solo batch 2).
 MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
-next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.11.2 (Ctrl+Alt+H host, C back to campaign);
+next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.12.0 (Ctrl+Alt+H host, C back to campaign);
 story probe: `mvp/RockayStoryProbe` 0.1.8 (Ctrl+Alt+F7/F10/F11).
 Saves are unencrypted zlib-compressed JSON with no account binding found
 ([005](experiments/005-save-portability.md)); an edited, re-encoded career
