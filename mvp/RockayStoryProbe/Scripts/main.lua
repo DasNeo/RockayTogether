@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.2.4"
+local VERSION = "0.3.0"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -445,6 +445,10 @@ local function campaign_dump()
 end
 
 -- Ctrl+Alt+F11: open the F7 candidate in an Invite Only lobby (multiplayer menu) -------
+-- Set by the Meta2FPS block below (0.3.0); arms the in-place patch for a turf-war lobby.
+local turf_armed = false
+local on_turf_lobby = nil
+
 local function open_lobby()
     if out then out:close() end
     out = io.open(DIR .. "lobby_log.txt", "a")
@@ -491,7 +495,10 @@ local function open_lobby()
     local ud = 1
     if valid(cur) then ud = tonumber(get(function() return cur:GetUserDifficulty() end, 1)) or 1 end
     try("F11_CONFIG", function() qjm:SetMissionConfiguration(job, ud, 2) end)
-    if c.turf_meta then send_meta(qjm, c.turf_meta) end
+    if c.turf_meta then
+        send_meta(qjm, c.turf_meta)
+        if on_turf_lobby then on_turf_lobby() end
+    end
     try("F11_SET", function() log("F11 SetCurrentJob=" .. tostring(qjm:SetCurrentJob(job))) end)
     local qp_id = cname(get(function() return job:GetId() end)) or "?"
     -- Tell RockayBridge which campaign job a win in this lobby belongs to (its wanted.txt format).
@@ -686,30 +693,113 @@ local function m2f_dump()
     end
 end
 
-local function m2f_patch()
-    local ref = read_kv(DIR .. "meta2fps_campaign.txt")
-    if not ref then log("M2F no meta2fps_campaign.txt yet"); return end
-    local th, pc = StaticFindObject(TH_PATH), player_ctx()
-    if not valid(th) or not pc then log("M2F need transfer handler and player"); return end
-    local d = nil
-    pcall(function() d = th:ReadMetaData(pc) end)
-    if not d then log("M2F ReadMetaData failed"); return end
-    for _, f in ipairs(M2F_COPY) do
-        local v = tonumber(ref[f])
-        if v then
-            local ok, err = pcall(function() d[f] = v end)
-            log("M2F set " .. f .. "=" .. v .. " ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
-        end
-    end
-    local ok, err = pcall(function() th:SendMetaData(pc, d) end)
-    log("M2F SendMetaData ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
-    local c = read_kv(CAND_FILE)
-    if c and c.turf_meta then send_meta(pc, c.turf_meta) end
-    m2f_dump()
+-- 0.3.0: write single fields of the live transfer handler's Meta2FPSData property in place.
+-- SendMetaData with a converted Lua table wiped the struct (round 5), so no table round trip.
+-- Variant A copies the enemy, ally and difficulty fields from the campaign dump; variant B also
+-- marks the start as a campaign start (CampaignType, StartupSource, QPModeSource).
+local POKE_A = { "PrimaryEnemyVariation", "PrimaryEnemyTier", "SecondaryEnemyVariation", "SecondaryEnemyTier",
+    "AllyTier", "AllyVariation", "HubVariant", "FPSDifficulty", "ScenarioDifficulty", "Heat", "Respect" }
+local POKE_B = { "CampaignType", "StartupSource", "QPModeSource" }
+local VARIANT_FILE = DIR .. "m2f_variant.txt"
+local DUMP_FIELDS = { "PrimaryEnemyVariation", "PrimaryEnemyTier", "SecondaryEnemyVariation", "SecondaryEnemyTier",
+    "AllyTier", "AllyVariation", "HubVariant", "TileEnvironment", "FPSDifficulty", "ScenarioDifficulty", "Heat",
+    "Respect", "CampaignType", "StartupSource", "QPModeSource", "ExpectedPlayerCount" }
+
+local function variant()
+    local fh = io.open(VARIANT_FILE, "r")
+    if not fh then return "A" end
+    local v = (fh:read("*l") or "A"):gsub("%s", ""); fh:close()
+    if v == "B" or v == "off" then return v end
+    return "A"
 end
 
-RegisterKeyBind(Key.F8, mods, function() ExecuteInGameThread(function() try("F8", m2f_dump) end) end)
-RegisterKeyBind(Key.F12, mods, function() ExecuteInGameThread(function() try("F12", m2f_patch) end) end)
+local function live_handler()
+    for _, h in ipairs(FindAllOf("IGS_MetaTransferHandler") or {}) do
+        if live(h) then return h end
+    end
+    return nil
+end
+
+local function live_m2f()
+    local h = live_handler()
+    if not h then return nil, nil end
+    local ok, s = pcall(function() return h.Meta2FPSData end)
+    if not ok or s == nil then return h, nil end
+    return h, s
+end
+
+local function m2f_live_line(s)
+    local parts = {}
+    for _, f in ipairs(DUMP_FIELDS) do
+        local ok, v = pcall(function() return s[f] end)
+        parts[#parts + 1] = f .. "=" .. (ok and field_str(v) or "err")
+    end
+    return table.concat(parts, " ")
+end
+
+local function m2f_poke(why)
+    local v = variant()
+    if v == "off" then log("POKE " .. why .. " variant off, skipped"); return end
+    local ref = read_kv(DIR .. "meta2fps_campaign.txt")
+    if not ref then log("POKE " .. why .. " no meta2fps_campaign.txt"); return end
+    local h, s = live_m2f()
+    if not s then log("POKE " .. why .. " no live Meta2FPSData (handler=" .. tostring(h ~= nil) .. ")"); return end
+    log("POKE " .. why .. " variant " .. v .. " before " .. m2f_live_line(s))
+    local fields = {}
+    for _, f in ipairs(POKE_A) do fields[#fields + 1] = f end
+    if v == "B" then for _, f in ipairs(POKE_B) do fields[#fields + 1] = f end end
+    local bad = {}
+    for _, f in ipairs(fields) do
+        local n = tonumber(ref[f])
+        if n then
+            local ok, err = pcall(function() s[f] = n end)
+            if not ok then bad[#bad + 1] = f .. ":" .. tostring(err) end
+        end
+    end
+    if #bad > 0 then log("POKE " .. why .. " failed " .. table.concat(bad, " ")) end
+    log("POKE " .. why .. " after  " .. m2f_live_line(s))
+    local c = read_kv(CAND_FILE)
+    if c and c.turf_meta then send_meta(h, c.turf_meta) end
+end
+
+
+local function m2f_dump_live()
+    local _, s = live_m2f()
+    if not s then log("M2F no live Meta2FPSData"); return end
+    log("M2F live " .. m2f_live_line(s))
+end
+
+local function cycle_variant()
+    local order = { A = "B", B = "off", off = "A" }
+    local nv = order[variant()] or "A"
+    local fh = io.open(VARIANT_FILE, "w"); if fh then fh:write(nv); fh:close() end
+    log("POKE variant now " .. nv)
+    print("[RSP] POKE variant now " .. nv .. "\n")
+end
+
+local hooks_armed = false
+on_turf_lobby = function()
+    turf_armed = true
+    if hooks_armed then return end
+    hooks_armed = true
+    local travel = "/Game/00_Main/Core/GameModes/BP_GameState_QuickplayMenu.BP_GameState_QuickplayMenu_C:Multicast_OnServerTravel"
+    local ok, err = pcall(function()
+        RegisterHook(travel, function()
+            if turf_armed then try("POKE_TRAVEL", function() m2f_poke("travel") end) end
+        end)
+    end)
+    log("POKE hook server travel ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
+    local ok2, err2 = pcall(function()
+        NotifyOnNewObject("/Script/BF_FrameworkGame.IGS_GameStateGame", function()
+            if turf_armed then try("POKE_LEVEL", function() m2f_poke("level") end) end
+        end)
+    end)
+    log("POKE hook level game state ok=" .. tostring(ok2) .. (ok2 and "" or " " .. tostring(err2)))
+end
+
+RegisterKeyBind(Key.F8, mods, function() ExecuteInGameThread(function() try("F8", function() m2f_dump(); m2f_dump_live() end) end) end)
+RegisterKeyBind(Key.F12, mods, function() ExecuteInGameThread(function() try("F12", function() m2f_poke("key") end) end) end)
+RegisterKeyBind(Key.F5, mods, function() ExecuteInGameThread(function() try("F5", cycle_variant) end) end)
 RegisterKeyBind(Key.F10, mods, function() ExecuteInGameThread(function() pcall(win_mission) end) end)
 
 RegisterKeyBind(Key.F7, mods, function() ExecuteInGameThread(function() try("F7", campaign_dump) end) end)

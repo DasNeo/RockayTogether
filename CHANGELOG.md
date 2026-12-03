@@ -1,5 +1,14 @@
 # Changelog
 
+## Experiment 011 — bridged turf wars are playable (2026-12-03)
+
+- RockayStoryProbe 0.3.0 (issue #8): for a turf war opened with F11, the probe writes the enemy
+  and ally gang and tiers, district, difficulty, heat and respect into the live transfer
+  handler's `Meta2FPSData` field by field when the mission's game state is created. Enemies,
+  allies and the captain spawn; the win returns to the campaign and the tile goes to Baker.
+  Ctrl+Alt+F5 switches the patch variant, Ctrl+Alt+F12 patches by hand.
+  [011](docs/experiments/011-turf-start-data.md)
+
 ## Experiment 010 — turf wars: apply works, fight stays empty (2026-12-03)
 
 - RockayBridge 0.13.0 (issue #8): after the return the bridge also finds turf wars
