@@ -89,3 +89,30 @@ line in `lobby_log.txt` is `TW MetaData map read start`.
 
 **Steps:** as in round 1 with variant A. If you can, pick a different tile and gang than in
 round 1. Before F7, assign soldiers in the preparation if the game lets you.
+
+## Round 2 result (0.3.1): right gang and tier, army numbers still fixed
+
+West End (Tile 16), attack. The campaign showed enemy 20 (tier 3) and your army 22 (tier 1).
+- **In the mission:** the right enemy gang at tier 3, enemies and allies spawned, and the tile
+  changed hands afterwards. The fight was 20 vs 30: the fixed fallbacks, not 22 vs 20.
+- **From the campaign:** enemy gang 7 and its tier 4 (`GetEnemyTier`), shown as tier 3, so the
+  FPS tiers look like bit flags (Tier1 1, Tier2 2, Tier3 4, Special 8, Unknown 128). Difficulty 1/1
+  and heat 3 also came through.
+- **Didn't work:**
+  - reading the `MetaData` map (a TMap) after `ApplyEnemyStrength` failed, so the army numbers fell
+    back;
+  - the turf war's own soldier count was 0 at F7;
+  - `GetWarzoneAllyTier` and the mission-info read failed, and the stand-in ally tier came out 0;
+  - respect read 0, probably from the wrong player manager.
+
+## Round 3 (RockayStoryProbe 0.3.2): army numbers and ally tier
+
+- **Enemy army:** a Blueprint post-hook on `BP_CityMapComponent.GetAiArmySizeOnTile` (which
+  `ApplyEnemyStrength` calls) captures its outputs: army size and how many spawn at once on each
+  side. Log: `TW GetAiArmySizeOnTile numbers=…`.
+- **Your soldiers:** if the turf war's own count is 0, the player's available army
+  (`GetPlayerArmyAmount`).
+- **Ally tier:** the player's army tier (`GetPlayerArmyTier`), mapped Low/Normal/High/Special to
+  1/2/4/8. Respect comes from `META_PlayerManagerComponent`.
+
+Expected for West End: 22 vs 20, allies at tier 1.

@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.3.1"
+local VERSION = "0.3.2"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -210,20 +210,31 @@ local function num(v)
     return nil
 end
 
-local function read_meta_map(h)
-    local r, n = {}, 0
-    if not h then log("TW MetaData map: no live handler"); return r end
-    log("TW MetaData map read start")
+-- 0.3.2: the MetaData map (TMap) can't be read from Lua (round 2). Capture the enemy army instead
+-- with a Blueprint post-hook on the city map's GetAiArmySizeOnTile, which ApplyEnemyStrength calls.
+-- Its numeric parameters are inGang, then the three outputs: AiArmySize,
+-- ConcurrentlySpawnedAiSoldiers, ConcurrentlySpawnedPlayerSoldiers.
+local ARMY_FN = "/Game/CrimeBossMeta/Core/MainMenu/Managers/BP_CityMapComponent.BP_CityMapComponent_C:GetAiArmySizeOnTile"
+local army_hooked, army_seen = false, nil
+local function hook_army()
+    if army_hooked then return end
     local ok, err = pcall(function()
-        h.MetaData:ForEach(function(k, v)
-            local key = k:get()
-            local name = key.TagName:ToString()
-            r[name] = num(v:get())
-            n = n + 1
+        RegisterHook(ARMY_FN, function() end, function(ctx, ...)
+            local nums = {}
+            for _, prm in ipairs({ ... }) do
+                local n = num(get(function() return prm:get() end, nil))
+                if n then nums[#nums + 1] = n end
+            end
+            army_seen = nums
+            log("TW GetAiArmySizeOnTile numbers=" .. table.concat(nums, ","))
         end)
     end)
-    log("TW MetaData map ok=" .. tostring(ok) .. " entries=" .. n .. (ok and "" or " " .. tostring(err)))
-    return r
+    army_hooked = ok
+    log("TW hook GetAiArmySizeOnTile ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
+end
+
+local function player_manager()
+    return first_live("META_PlayerManagerComponent") or first_live("IGS_PlayerManagerBaseComponent")
 end
 
 -- Returns "tag:value;tag:value" for a turf war, nil for any other job.
@@ -233,18 +244,30 @@ local function turf_meta(jm, cur)
     local ty = tonumber(get(function() return cur:GetType() end, -1)) or -1
     local p = "MetaData.SmallHit." .. ((ty == 1) and "WZA" or "WZD")
     local function tg(s) return gtag(p .. s) end
-    log("TW soldiers on the job=" .. tostring(get(function() return cur:GetPLayersSoldiersAmount() end, nil)))
-    local ok, err = pcall(function() jm:ApplyPlayerSoldierAmount(tg(".Heisters.Amount"), cur) end)
-    if not ok then
-        log("TW ApplyPlayerSoldierAmount(tag, mission) failed " .. tostring(err))
-        ok, err = pcall(function() jm:ApplyPlayerSoldierAmount(cur, tg(".Heisters.Amount")) end)
+    local vals = {}
+    local soldiers = num(get(function() return cur:GetPLayersSoldiersAmount() end, nil))
+    log("TW soldiers on the job=" .. tostring(soldiers))
+    if not soldiers or soldiers <= 0 then
+        local pm, o = player_manager(), {}
+        local ok, err = pcall(function() pm:GetPlayerArmyAmount(o) end)
+        local avail = num(o.outAvailableSoldiers)
+        log("TW GetPlayerArmyAmount ok=" .. tostring(ok) .. " total=" .. tostring(num(o.outTotalSoldiers))
+            .. " available=" .. tostring(avail) .. (ok and "" or " " .. tostring(err)))
+        soldiers = avail
     end
-    log("TW ApplyPlayerSoldierAmount ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
-    ok, err = pcall(function()
+    vals[p .. ".Heisters.Amount"] = soldiers
+    hook_army()
+    army_seen = nil
+    local ok, err = pcall(function()
         jm:ApplyEnemyStrength(cur, tg(".Enemy.Amount"), tg(".Enemy.SpawnAmount"), tg(".Heisters.SpawnAmount"))
     end)
     log("TW ApplyEnemyStrength ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
-    local vals = read_meta_map(find_handler())
+    if army_seen and #army_seen >= 3 then
+        local n = #army_seen
+        vals[p .. ".Enemy.Amount"] = army_seen[n - 2]
+        vals[p .. ".Enemy.SpawnAmount"] = army_seen[n - 1]
+        vals[p .. ".Heisters.SpawnAmount"] = army_seen[n]
+    end
     local parts = {}
     -- Fixed fallbacks (0.2.2, worked in 011) for anything the campaign did not give us.
     local wanted = { { ".Heisters.Amount", 20 }, { ".Enemy.Amount", 30 }, { ".Enemy.SpawnAmount", 8 },
@@ -275,16 +298,20 @@ local function turf_fps(jm, cur)
         put("PrimaryEnemyTier", "GetEnemyTier", function() return jm:GetEnemyTier(cur, r.PrimaryEnemyVariation) end)
     end
     put("AllyVariation", "GetAllyVariation", function() return cur:GetAllyVariation() end)
-    put("AllyTier", "GetWarzoneAllyTier", function() return jm:GetWarzoneAllyTier(cur) end)
-    if r.AllyVariation and r.AllyTier == nil then
-        put("AllyTier", "GetEnemyTier(ally)", function() return jm:GetEnemyTier(cur, r.AllyVariation) end)
+    -- EMETA_ArmyTier Low/Normal/High/Special -> EIGS_AITiers Tier1/Tier2/Tier3/Special. The FPS values
+    -- are bit flags (1/2/4/8, Unknown 128): tier 4 showed as "tier 3" in 011 round 2.
+    local META_TO_FPS = { [0] = 1, [1] = 2, [2] = 4, [3] = 8 }
+    local pm = player_manager()
+    if pm then
+        local raw = nil
+        put("AllyTierMeta", "GetPlayerArmyTier", function() raw = pm:GetPlayerArmyTier(); return raw end)
+        if r.AllyTierMeta and META_TO_FPS[r.AllyTierMeta] then r.AllyTier = META_TO_FPS[r.AllyTierMeta] end
+        r.AllyTierMeta = nil
+        put("Respect", "GetPlayerRespect", function() return pm:GetPlayerRespect() end)
     end
     put("ScenarioDifficulty", "CalculateDifficultyForMission", function() return jm:CalculateDifficultyForMission(cur) end)
     put("FPSDifficulty", "GetFPS_DifficultyForMission", function() return jm:GetFPS_DifficultyForMission(cur) end)
     put("Heat", "CalculateHeatState", function() return jm:CalculateHeatState(cur, true) end)
-    local pm = first_live("IGS_PlayerManagerBaseComponent")
-    if pm then put("Respect", "GetPlayerRespect", function() return pm:GetPlayerRespect() end) end
-    put("HubVariant", "FPSMissionInfo.BackdropType", function() return cur:GetFPSMissionInfo().BackdropType end)
     local parts = {}
     for k, v in pairs(r) do parts[#parts + 1] = k .. ":" .. v end
     table.sort(parts)
