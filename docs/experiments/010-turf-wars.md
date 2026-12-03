@@ -129,3 +129,75 @@ Needs the maintainer's call:
   only sees the result through the mirror (#2).
 - **Keep digging.** Set the values later, when the warzone level loads in quickplay, and fill the
   enemy gang and tiers in the transfer structs. That's at least one more experiment.
+
+## Round 5 (RockayStoryProbe 0.2.3): compare the transfer struct
+
+**New lead:** the mission's transfer struct `IGS_Meta2FPS_Data` carries:
+- `PrimaryEnemyVariation` ("primary enemy gang, either owner of turf or specific for mission");
+- `PrimaryEnemyTier`;
+- `AllyTier` ("allies/backup heisters/turf war units").
+
+Quickplay's `GetMetaMissionFPSData` fills them from the mission's table row. For a turf war,
+the campaign sets the gang at runtime from the tile owner, so the row likely leaves them empty.
+No gang and no tier would explain both missing enemies and missing allies.
+
+**New keys:**
+- **Ctrl+Alt+F8 (in a mission):** dumps the struct (`ReadMetaData`) to `meta2fps_last.txt`. The
+  first dump is also kept as `meta2fps_campaign.txt`.
+- **Ctrl+Alt+F12 (in a mission):** copies the campaign dump's enemy and ally fields into the
+  running mission's struct (`SendMetaData`), then sends the turf numbers again.
+
+**Steps:**
+1. Start a turf war **normally from the campaign**, solo. In the mission, press F8, then quit
+   the mission (or play it out).
+2. Run the bridged route: open the turf war's preparation, F7, title screen, Play, F11, start.
+   In the mission, press F8, then F12, and watch for enemies.
+
+Round 5 attempt 1 (0.2.3, 18:22): **the game crashed on F8** in the campaign turf war. `ReadMetaData` returned a Lua table (`ok=true`), then formatting a value with method calls crashed natively. 0.2.4 prints plain values only (numbers, booleans, strings), the types of the rest, and every key of the table.
+
+## Round 5 result (0.2.4, 18:23–18:26): no enemies, but the cause is visible
+
+The maintainer played a campaign turf war first. Part 2 needed a fresh campaign, because the
+first one had no soldiers left. In the bridged mission F8, then F12: no enemies.
+
+| Field | Campaign turf war | Bridged (quickplay) |
+|---|---|---|
+| PrimaryEnemyVariation | 5 | 5 |
+| PrimaryEnemyTier | 0 | **128** |
+| SecondaryEnemyVariation / Tier | 7 / 4 | 4 / **128** |
+| AllyTier | 4 | 2 |
+| CampaignType | 0 | **255** |
+| StartupSource | **1** | **2** |
+| QPModeSource | 255 | 0 |
+| HubVariant | 5 | 0 |
+| FPSDifficulty / ScenarioDifficulty | 1 / 3 | 2 / 2 |
+| Heat / Respect | 4 / 4 | 3 / 1 |
+| ExpectedPlayerCount | -1 | 1 |
+
+- **The enemy gang is not the problem.** It's already the same (5).
+- **The real difference** is that quickplay marks the mission as a quickplay start
+  (`StartupSource` 2, `CampaignType` 255, tiers 128 = unset). That plausibly makes the warzone
+  level skip the campaign-only setup: the turf numbers from `SetMetaData`, the army tiers and the
+  warzone loadout. Quickplay has no turf wars, so it has no setup of its own for them.
+- **Patching from Lua doesn't work.** After F12's `SendMetaData`, a read-back returned all
+  zeros: sending the converted Lua table back wiped the struct. It was also mid-mission, after
+  the level had likely set up its spawns.
+
+## Result
+
+| Part | Works? |
+|---|---|
+| Lobby from the turf war's campaign ID | yes |
+| Win → return → apply (tile changes hands) | yes (RockayBridge 0.13.0) |
+| A playable fight from a quickplay lobby | **no** |
+
+The fight needs the campaign's own start data. Getting that into a quickplay start would mean
+changing the struct quickplay builds (`BP_GameState_QuickplayMenu.GetMetaMissionFPSData`) before
+the level opens. UE4SS can't write that struct back safely, and hooks on the static transfer
+functions hang the game. That fits a ModKit Blueprint mod better than UE4SS Lua. Timebox used up.
+
+## Next step
+
+Turf wars stay solo for the MVP: the host plays them in the campaign, and the guest sees the
+result through the mirror. Revisit with a ModKit mod that overrides the quickplay start data, if
+co-op turf wars are wanted later.

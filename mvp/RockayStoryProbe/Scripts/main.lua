@@ -12,7 +12,11 @@
 -- their numbers with IGS_MetaTransferHandler.SetMetaData before launch (ApplyPlayerSoldierAmount,
 -- ApplyEnemyStrength). F7 runs those two for the open turf war, catches the values with a hook
 -- and stores them in candidate.txt; F11 sends them again before the lobby opens.
-local VERSION = "0.2.2"
+-- 0.2.3: in a mission, Ctrl+Alt+F8 dumps the Meta2FPS struct (enemy gang, tiers...) to
+-- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
+-- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
+-- the running mission's struct and sends the turf numbers again.
+local VERSION = "0.2.4"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -631,6 +635,81 @@ local function win_mission()
     trace("WIN EndMission(Res_Success) ok=" .. tostring(ok) .. " " .. tostring(err or ""))
     print("[RSP] WIN EndMission(Res_Success) ok=" .. tostring(ok) .. "\n")
 end
+-- Meta2FPS dump and patch (0.2.3) ---------------------------------------------------------
+local M2F_FIELDS = { "PrimaryEnemyVariation", "PrimaryEnemyTier", "SecondaryEnemyVariation", "SecondaryEnemyTier",
+    "AllyTier", "AllyVariation", "SwatTier", "SwatVariation", "HubVariant", "HubDistrict", "TileEnvironment",
+    "FPSDifficulty", "ScenarioDifficulty", "Heat", "Respect", "CampaignType", "StartupSource", "QPModeSource",
+    "ExpectedPlayerCount", "ObjectiveValue", "TotalMissionValue", "IsFilled", "MissionSubtype", "MapName",
+    "MissionScenario", "MissionTag" }
+local M2F_COPY = { "PrimaryEnemyVariation", "PrimaryEnemyTier", "SecondaryEnemyVariation", "SecondaryEnemyTier",
+    "AllyTier", "AllyVariation" }
+
+local function player_ctx()
+    for _, p in ipairs(FindAllOf("PlayerController") or {}) do if live(p) then return p end end
+    return nil
+end
+
+-- 0.2.4: calling methods on the converted values crashed the game natively (F8, 18:22), which
+-- pcall cannot catch. Print plain values only, and just the type of anything else.
+local function field_str(v)
+    local t = type(v)
+    if t == "number" or t == "boolean" or t == "string" then return tostring(v) end
+    return "<" .. t .. ">"
+end
+
+local function m2f_dump()
+    local th, pc = StaticFindObject(TH_PATH), player_ctx()
+    if not valid(th) or not pc then log("M2F need transfer handler and player"); return end
+    local d = nil
+    local ok, err = pcall(function() d = th:ReadMetaData(pc) end)
+    log("M2F ReadMetaData ok=" .. tostring(ok) .. " type=" .. type(d) .. (ok and "" or " " .. tostring(err)))
+    if not d then return end
+    local lines = {}
+    local keys = {}
+    if type(d) == "table" then
+        for k, v in pairs(d) do keys[#keys + 1] = tostring(k) .. ":" .. type(v) end
+        table.sort(keys)
+        log("M2F keys " .. table.concat(keys, " "))
+    end
+    for _, f in ipairs(M2F_FIELDS) do
+        local v = nil
+        if type(d) == "table" then v = rawget(d, f) end
+        lines[#lines + 1] = f .. "=" .. field_str(v)
+    end
+    log("M2F " .. table.concat(lines, " "))
+    local body = table.concat(lines, string.char(10)) .. string.char(10)
+    local fh = io.open(DIR .. "meta2fps_last.txt", "w"); if fh then fh:write(body); fh:close() end
+    local exists = io.open(DIR .. "meta2fps_campaign.txt", "r")
+    if exists then exists:close() else
+        fh = io.open(DIR .. "meta2fps_campaign.txt", "w"); if fh then fh:write(body); fh:close() end
+        log("M2F saved as the campaign reference")
+    end
+end
+
+local function m2f_patch()
+    local ref = read_kv(DIR .. "meta2fps_campaign.txt")
+    if not ref then log("M2F no meta2fps_campaign.txt yet"); return end
+    local th, pc = StaticFindObject(TH_PATH), player_ctx()
+    if not valid(th) or not pc then log("M2F need transfer handler and player"); return end
+    local d = nil
+    pcall(function() d = th:ReadMetaData(pc) end)
+    if not d then log("M2F ReadMetaData failed"); return end
+    for _, f in ipairs(M2F_COPY) do
+        local v = tonumber(ref[f])
+        if v then
+            local ok, err = pcall(function() d[f] = v end)
+            log("M2F set " .. f .. "=" .. v .. " ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
+        end
+    end
+    local ok, err = pcall(function() th:SendMetaData(pc, d) end)
+    log("M2F SendMetaData ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
+    local c = read_kv(CAND_FILE)
+    if c and c.turf_meta then send_meta(pc, c.turf_meta) end
+    m2f_dump()
+end
+
+RegisterKeyBind(Key.F8, mods, function() ExecuteInGameThread(function() try("F8", m2f_dump) end) end)
+RegisterKeyBind(Key.F12, mods, function() ExecuteInGameThread(function() try("F12", m2f_patch) end) end)
 RegisterKeyBind(Key.F10, mods, function() ExecuteInGameThread(function() pcall(win_mission) end) end)
 
 RegisterKeyBind(Key.F7, mods, function() ExecuteInGameThread(function() try("F7", campaign_dump) end) end)
