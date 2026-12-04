@@ -2,6 +2,9 @@
 
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 
+- RockayBridge 0.14.0 / RockayStoryProbe 0.4.0: before the apply, the bridge sets the turf war's
+  soldier count from F11 and calls `PayMoneyForTurfWar`, so a bridged turf war charges the sending
+  cost and keeps the sent soldiers busy until the next day, like a campaign one.
 - RockayStoryProbe 0.3.0 (issue #8): for a turf war opened with F11, the probe writes the enemy
   and ally gang and tiers, district, difficulty, heat and respect into the live transfer
   handler's `Meta2FPSData` field by field when the mission's game state is created. Enemies,

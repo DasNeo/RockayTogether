@@ -234,3 +234,21 @@ are in `.local/backups/pre-011-cost-2026-12-04`.
 
 Expected after the win: cash down by the sending cost ($28,100 for 19 soldiers, as on the screen),
 and the sent soldiers unavailable until the next day.
+
+## Round 9 result: PASS
+
+Tile 24 again, 18 soldiers on the slider, 12 enemies. Bridge log: `TURF_SOLDIERS set=18 read_back=18`,
+`TURF_PAY job_type=1 ok=true`, balance 151,860 → 124,560.
+- **Cost:** $27,300 charged as spending (`otherSpending` +27,300), the game's own sending cost for 18.
+- **Busy soldiers:** army 25 → 16 (9 lost), available 25 → 7: the 18 sent are busy until the next
+  day.
+- **Loot:** the reward screen's $8,100 went into the stash as diamonds, as a turf war's loot does.
+  Also on the screen: 9 soldiers dead, a Practical Shotgun found.
+
+A bridged turf war now plays and resolves like a campaign one, for the host. The difficulty chosen in
+the lobby still doesn't carry over (011 round 3).
+
+## Next step
+
+Move the turf-war pieces out of the probe into RockayBridge (F7 capture, the level-load patch, the
+soldier count), then one run with a guest.

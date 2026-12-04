@@ -7,7 +7,8 @@ RockayStoryProbe 0.3.9): a turf war won in a quickplay lobby applies (the tile c
 and with [011](experiments/011-turf-start-data.md) the fight works too: patching the start
 struct's tiers and gang in place at level load spawns enemies, allies and the captain. The values now
 come from the campaign (gang, tiers) and the soldier screen (soldiers, enemies); the mission matches the
-screen. Still missing: the preparation cost and soldiers busy until the next day.
+screen, and RockayBridge 0.14.0 charges the sending cost and keeps the sent soldiers busy. Next:
+move the turf-war pieces from the probe into the bridge, then a guest run.
 Issue #2 (guest mirror) is in PR #17.
 MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
