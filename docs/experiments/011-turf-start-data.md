@@ -259,6 +259,16 @@ The probe is no longer needed for turf wars. Ctrl+Alt+H on the turf war's soldie
 - at level load (`IGS_GameStateGame` created) patches `Meta2FPSData` and sends the warzone numbers,
   log `TURF_PATCH …`, `TURF_META …`. Skipped once the result is captured.
 
+**The map (0.15.1).** Turf wars have several maps. The campaign picks one per tile:
+`BP_CityMapComponent.GetSuitableTurfwarMissionID` chooses a turf-war mission ID whose
+`BackdropType` matches the tile's, and `BP_JobManagerComponent.PrepareMeta2FPS_Data` copies that
+mission's `FPSMissionInfo` `BackdropType` → `HubVariant`, `TileEnviroment` → `TileEnvironment` and
+`LightingScenario` into the start struct. The quickplay lobby builds its struct from the quickplay
+database, which doesn't have campaign turf-war IDs, and the probe used values dumped from a different
+job. The bridge already opens the lobby with the campaign's mission ID, and now also reads the
+three values from `job:GetFPSMissionInfo()` and patches them at level load. Log: `TURF_MAP level=…`,
+`TURF_PATCH lobby had …`.
+
 The cost and busy soldiers (round 9) stay as they were. Pass: the same 18 vs 12 fight, cost and busy
 soldiers as round 9, using only Ctrl+Alt+H.
 

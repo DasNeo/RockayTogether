@@ -4,6 +4,7 @@
 
 - RockayBridge 0.15.0: turf wars need only Ctrl+Alt+H on the soldier screen. The capture, the
   lobby with the campaign mission ID and the level-load patch moved here from RockayStoryProbe.
+  0.15.1 also sends the mission's backdrop, tile environment and lighting, as the campaign does.
 - RockayBridge 0.14.0 / RockayStoryProbe 0.4.0: before the apply, the bridge sets the turf war's
   soldier count from F11 and calls `PayMoneyForTurfWar`, so a bridged turf war charges the sending
   cost and keeps the sent soldiers busy until the next day, like a campaign one.

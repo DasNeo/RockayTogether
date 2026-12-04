@@ -3,7 +3,7 @@
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.15.0-mvp"
+local VERSION = "0.15.1-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -426,7 +426,8 @@ end
 -- mission's game state is created, those values are written into the live transfer handler's
 -- Meta2FPSData field by field (a table round trip wipes it) and the warzone numbers are sent.
 local TURF_FIELDS = { "PrimaryEnemyVariation", "PrimaryEnemyTier", "SecondaryEnemyVariation",
-    "SecondaryEnemyTier", "AllyVariation", "AllyTier", "FPSDifficulty", "ScenarioDifficulty", "Heat", "Respect" }
+    "SecondaryEnemyTier", "AllyVariation", "AllyTier", "FPSDifficulty", "ScenarioDifficulty", "Heat", "Respect",
+    "HubVariant", "TileEnvironment", "LightingScenario" }
 
 local function num(v)
     if v == nil then return nil end
@@ -480,6 +481,21 @@ local function turf_capture(jm, job)
     put("Heat", function() return jm:CalculateHeatState(job, true) end)
     local pm = first_live("META_PlayerManagerComponent")
     if pm then put("Respect", function() return pm:GetPlayerRespect() end) end
+    -- The map: the campaign picked this turf-war mission ID for the tile's backdrop
+    -- (BP_CityMapComponent.GetSuitableTurfwarMissionID), and PrepareMeta2FPS_Data copies the
+    -- mission's BackdropType, TileEnviroment (sic) and LightingScenario into the start struct.
+    local info = nil
+    pcall(function() info = job:GetFPSMissionInfo() end)
+    if info ~= nil then
+        put("HubVariant", function() return info.BackdropType end)
+        put("TileEnvironment", function() return info.TileEnviroment end)
+        put("LightingScenario", function() return info.LightingScenario end)
+        local lvl = "?"
+        pcall(function() lvl = info.FPSMissionId:GetFullName() end)
+        log("TURF_MAP level=" .. tostring(lvl))
+    else
+        log("TURF_MAP GetFPSMissionInfo unavailable")
+    end
     local parts = {}
     for _, f in ipairs(TURF_FIELDS) do if r[f] then parts[#parts + 1] = f .. ":" .. r[f] end end
     local tile = ""
@@ -521,13 +537,18 @@ local function turf_level_patch()
     local s = nil
     pcall(function() s = h.Meta2FPSData end)
     if s == nil then log("TURF_PATCH no Meta2FPSData"); return end
+    local was = {}
+    for _, f in ipairs({ "HubVariant", "TileEnvironment", "LightingScenario" }) do
+        was[#was + 1] = f .. "=" .. tostring(num(s[f]))
+    end
+    log("TURF_PATCH lobby had " .. table.concat(was, " "))
     local bad = {}
     for f, n in tostring(w.turf_fps or ""):gmatch("(%w+):(%-?%d+)") do
         local ok = pcall(function() s[f] = tonumber(n) end)
         if not ok then bad[#bad + 1] = f end
     end
     local now = {}
-    for _, f in ipairs({ "PrimaryEnemyTier", "SecondaryEnemyTier", "AllyTier" }) do
+    for _, f in ipairs({ "PrimaryEnemyTier", "SecondaryEnemyTier", "AllyTier", "HubVariant", "TileEnvironment", "LightingScenario" }) do
         now[#now + 1] = f .. "=" .. tostring(num(s[f]))
     end
     log("TURF_PATCH " .. tostring(w.turf_fps) .. " -> " .. table.concat(now, " ")
