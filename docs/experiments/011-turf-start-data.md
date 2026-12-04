@@ -317,6 +317,26 @@ server. 0.16.0 passes `?listen`. The missing join code without Play is a separat
 bridge's sign-in (`LoginUser` with empty credentials) doesn't do everything Play does. Until that's
 fixed, press Play once after starting the game.
 
+## Guest run 2 (0.16.0): the guest joins and plays (PASS, two issues)
+
+Play once, then Ctrl+Alt+H on Tile 6's turf war: join code, invite, the guest joined and the turf
+war played to the end (`HOST_SESSION already exists`, `TURF_PATCH` as solo).
+
+Issues:
+- **Guest never respawns.** When the host dies, the host swaps into a soldier; when the guest dies,
+  nothing happens for them.
+- **Pink arms** after a respawn (first-person arms without a material).
+
+What the ModKit shows: the warzone has no respawn logic in blueprints. `BP_WarzoneAttackMissionObject`
+is empty, `OBJ_WRZ_Attack` only runs objectives, `BP_HubComp_WarzoneAttack_Helper` only picks the
+scenario. The swap is native: `AIGS_ScriptManagerBase::OnWarzonePlayerSwapRequested(Controller)` and
+`UPaybackPlayerSwapper` (`ForceSwapToPawn`, `FinishSwap`; `APaybackGameModeBase::HandleInactivePlayersSwap`).
+Turf wars are single-player in the campaign, so the native swap may never have handled a remote
+player, and the soldier pawns may have no first-person arms. Not known yet whether the pink arms
+also happen in the campaign's own turf war.
+
 ## Next step
 
-Guest run 2: Play once, then Ctrl+Alt+H (Gas Station, then the turf war); the guest should join.
+Solo baseline: in the campaign itself (no bridge), die once in a turf war and check whether the
+swap gives pink arms too. Then decide whether guest respawn is worth chasing in native code or the
+MVP accepts it (a dead guest spectates until the end).
