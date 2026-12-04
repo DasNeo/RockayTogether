@@ -289,6 +289,16 @@ likely builds it from the same mission ID's database row (`GetMetaMissionFPSData
 `BackdropType`). 0.15.2 logs the tile's backdrop (`TURF_MAP tile_backdrop=…`) and the error, so the
 next run shows whether the lobby's backdrop matches the tile's.
 
+## Round 11: the map follows the mission ID (PASS)
+
+A different turf war: Tile 6, Midtown, `BP_generic_TerritoryRivalAttack_Prototype_CAN_MissionID_C`,
+20 vs 23, mission matched. The lobby had `HubVariant=3` (round 10's `_H1S_` mission had 1).
+With the declared enum order, 1 is `Ocean1Side_HarborSK4` and 3 is `CanalMiddle`, matching the
+`_H1S_`/`_CAN_` suffixes and the maps seen (port, canal district). The campaign encodes the map in the
+turf-war mission ID it picks for the tile, and the lobby opened with that ID fills HubVariant from it.
+`MapTile.GetBackdropType` returned nothing from Lua and `GetFPSMissionInfo` fails (the error object
+is a function, as with the other struct returns). 0.15.3 drops those reads; nothing to patch.
+
 ## Next step
 
-One run with a guest; check `TURF_MAP tile_backdrop` against `TURF_PATCH lobby had HubVariant`.
+One run with a guest.

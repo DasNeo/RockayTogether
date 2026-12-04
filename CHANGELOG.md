@@ -7,6 +7,8 @@
   0.15.1 also sends the mission's backdrop, tile environment and lighting, as the campaign does.
   0.15.2: reading them fails from Lua; logs the tile's backdrop instead. Round 10 passed with the
   bridge alone (19 vs 12, $28,100 charged, 13 survivors busy).
+  0.15.3: the map follows the campaign's mission ID already (round 11, canal map); the map reads
+  are removed.
 - RockayBridge 0.14.0 / RockayStoryProbe 0.4.0: before the apply, the bridge sets the turf war's
   soldier count from F11 and calls `PayMoneyForTurfWar`, so a bridged turf war charges the sending
   cost and keeps the sent soldiers busy until the next day, like a campaign one.
