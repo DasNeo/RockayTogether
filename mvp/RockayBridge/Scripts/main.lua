@@ -3,7 +3,7 @@
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.15.1-mvp"
+local VERSION = "0.15.2-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -484,8 +484,15 @@ local function turf_capture(jm, job)
     -- The map: the campaign picked this turf-war mission ID for the tile's backdrop
     -- (BP_CityMapComponent.GetSuitableTurfwarMissionID), and PrepareMeta2FPS_Data copies the
     -- mission's BackdropType, TileEnviroment (sic) and LightingScenario into the start struct.
+    -- 011 round 10: GetFPSMissionInfo fails from Lua; the lobby already had HubVariant 1
+    -- (Ocean1Side_HarborSK4 if the enum keeps its declared order) and the map was a port.
+    -- Log the tile's backdrop, which the campaign matched the mission against, to compare.
+    local tb = nil
+    pcall(function() tb = num(job:GetOwningTile():GetBackdropType()) end)
+    log("TURF_MAP tile_backdrop=" .. tostring(tb))
     local info = nil
-    pcall(function() info = job:GetFPSMissionInfo() end)
+    local ok_info, err_info = pcall(function() info = job:GetFPSMissionInfo() end)
+    if not ok_info then log("TURF_MAP GetFPSMissionInfo error " .. tostring(err_info)) end
     if info ~= nil then
         put("HubVariant", function() return info.BackdropType end)
         put("TileEnvironment", function() return info.TileEnviroment end)

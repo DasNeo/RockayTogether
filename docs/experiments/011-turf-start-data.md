@@ -272,6 +272,23 @@ three values from `job:GetFPSMissionInfo()` and patches them at level load. Log:
 The cost and busy soldiers (round 9) stay as they were. Pass: the same 18 vs 12 fight, cost and busy
 soldiers as round 9, using only Ctrl+Alt+H.
 
+## Round 10 result: PASS (bridge only)
+
+Tile 24, `BP_generic_TerritoryRivalAttack_Prototype_H1S_MissionID_C`, only Ctrl+Alt+H, no probe keys.
+- `TURF_CAPTURE soldiers=19 enemies=12`; the mission was 19 vs 12.
+- `TURF_SOLDIERS set=19 read_back=19`, `TURF_PAY ok=true`: balance 151,860 → 123,760, the
+  $28,100 sending cost for 19.
+- Army 25 → 19 (6 lost), available 6: the 13 survivors are busy.
+- Map: Low Haven, a port.
+
+`job:GetFPSMissionInfo()` returned nothing from Lua, so the map fields were not patched. The lobby
+already had `HubVariant=1 TileEnvironment=1 LightingScenario=2`. HubVariant 1 is
+`Ocean1Side_HarborSK4` if the enum keeps its declared order (AllRandom, Ocean1Side_HarborSK4,
+HighwayMiddle, CanalMiddle, Ocean1Side_Beach, Ocean2Side_Harbor), which fits the port. The lobby
+likely builds it from the same mission ID's database row (`GetMetaMissionFPSData` also copies
+`BackdropType`). 0.15.2 logs the tile's backdrop (`TURF_MAP tile_backdrop=…`) and the error, so the
+next run shows whether the lobby's backdrop matches the tile's.
+
 ## Next step
 
-Game test round 10, then one run with a guest.
+One run with a guest; check `TURF_MAP tile_backdrop` against `TURF_PATCH lobby had HubVariant`.
