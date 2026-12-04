@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.3.3"
+local VERSION = "0.3.7"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -210,77 +210,8 @@ local function num(v)
     return nil
 end
 
--- 0.3.2: the MetaData map (TMap) can't be read from Lua (round 2). Capture the enemy army instead
--- with a Blueprint post-hook on the city map's GetAiArmySizeOnTile, which ApplyEnemyStrength calls.
--- Its numeric parameters are inGang, then the three outputs: AiArmySize,
--- ConcurrentlySpawnedAiSoldiers, ConcurrentlySpawnedPlayerSoldiers.
-local ARMY_FN = "/Game/CrimeBossMeta/Core/MainMenu/Managers/BP_CityMapComponent.BP_CityMapComponent_C:GetAiArmySizeOnTile"
-local army_hooked, army_seen = false, nil
-local function hook_army()
-    if army_hooked then return end
-    local ok, err = pcall(function()
-        RegisterHook(ARMY_FN, function() end, function(ctx, ...)
-            local nums = {}
-            for _, prm in ipairs({ ... }) do
-                local n = num(get(function() return prm:get() end, nil))
-                if n then nums[#nums + 1] = n end
-            end
-            army_seen = nums
-            log("TW GetAiArmySizeOnTile numbers=" .. table.concat(nums, ","))
-        end)
-    end)
-    army_hooked = ok
-    log("TW hook GetAiArmySizeOnTile ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
-end
-
 local function player_manager()
     return first_live("META_PlayerManagerComponent") or first_live("IGS_PlayerManagerBaseComponent")
-end
-
--- 0.3.3: the prep screen shows both army numbers (011 round 3: 17 vs 23). Find where they live:
--- numeric properties of the turf war object and of live widgets whose class looks related.
-local function numeric_props(o, max_depth)
-    local outp = {}
-    local cls = get(function() return o:GetClass() end, nil)
-    local depth = 0
-    while valid(cls) and depth < (max_depth or 3) do
-        local cn = cname(cls) or "?"
-        if cn == "UserWidget" or cn == "Object" or cn == "Widget" then break end
-        pcall(function()
-            cls:ForEachProperty(function(prop)
-                local name = get(function() return prop:GetFName():ToString() end, nil)
-                if name then
-                    local v = get(function() return o[name] end, nil)
-                    if type(v) == "number" or type(v) == "boolean" then outp[#outp + 1] = name .. "=" .. tostring(v) end
-                end
-            end)
-        end)
-        cls = get(function() return cls:GetSuperStruct() end, nil)
-        depth = depth + 1
-    end
-    return outp
-end
-
-local function army_discovery(cur)
-    log("ARMY turf war props: " .. table.concat(numeric_props(cur, 4), " "))
-    local seen, names = 0, {}
-    for _, w in ipairs(FindAllOf("UserWidget") or {}) do
-        if live(w) then
-            local cn = cname(get(function() return w:GetClass() end, nil)) or "?"
-            local vis = get(function() return w:IsVisible() end, false)
-            if vis then names[cn] = true end
-            local low = cn:lower()
-            if vis and (low:find("turf") or low:find("war") or low:find("army") or low:find("soldier")
-                or low:find("prep") or low:find("strength") or low:find("gang")) then
-                seen = seen + 1
-                if seen <= 25 then log("ARMY widget " .. cn .. ": " .. table.concat(numeric_props(w, 2), " ")) end
-            end
-        end
-    end
-    local all = {}
-    for n in pairs(names) do all[#all + 1] = n end
-    table.sort(all)
-    log("ARMY visible widget classes (" .. #all .. "): " .. table.concat(all, " "))
 end
 
 -- Returns "tag:value;tag:value" for a turf war, nil for any other job.
@@ -290,30 +221,24 @@ local function turf_meta(jm, cur)
     local ty = tonumber(get(function() return cur:GetType() end, -1)) or -1
     local p = "MetaData.SmallHit." .. ((ty == 1) and "WZA" or "WZD")
     local function tg(s) return gtag(p .. s) end
+    -- 0.3.7: the preparation screen (UMG_MetaMenu_SendHoodlums) holds both numbers: SoldierCount is
+    -- the soldiers slider, "Ai Army Size" the enemy army (011 round 6: 19 and 12, as on screen).
+    -- Out-parameter calls, the MetaData map and a Blueprint post-hook all failed before.
     local vals = {}
-    local soldiers = num(get(function() return cur:GetPLayersSoldiersAmount() end, nil))
-    log("TW soldiers on the job=" .. tostring(soldiers))
-    if not soldiers or soldiers <= 0 then
-        local pm, o = player_manager(), {}
-        local ok, err = pcall(function() pm:GetPlayerArmyAmount(o) end)
-        local avail = num(o.outAvailableSoldiers)
-        log("TW GetPlayerArmyAmount ok=" .. tostring(ok) .. " total=" .. tostring(num(o.outTotalSoldiers))
-            .. " available=" .. tostring(avail) .. (ok and "" or " " .. tostring(err)))
-        soldiers = avail
-    end
-    vals[p .. ".Heisters.Amount"] = soldiers
-    pcall(function() army_discovery(cur) end)
-    hook_army()
-    army_seen = nil
-    local ok, err = pcall(function()
-        jm:ApplyEnemyStrength(cur, tg(".Enemy.Amount"), tg(".Enemy.SpawnAmount"), tg(".Heisters.SpawnAmount"))
-    end)
-    log("TW ApplyEnemyStrength ok=" .. tostring(ok) .. (ok and "" or " " .. tostring(err)))
-    if army_seen and #army_seen >= 3 then
-        local n = #army_seen
-        vals[p .. ".Enemy.Amount"] = army_seen[n - 2]
-        vals[p .. ".Enemy.SpawnAmount"] = army_seen[n - 1]
-        vals[p .. ".Heisters.SpawnAmount"] = army_seen[n]
+    local w = first_live("UMG_MetaMenu_SendHoodlums_C")
+    if w then
+        local soldiers = num(get(function() return w.SoldierCount end, nil))
+        local enemies = num(get(function() return w["Ai Army Size"] end, nil))
+        log("TW prep screen SoldierCount=" .. tostring(soldiers) .. " AiArmySize=" .. tostring(enemies)
+            .. " EnemyGang=" .. tostring(num(get(function() return w.EnemyGang end, nil)))
+            .. " EnemyArmyTier=" .. tostring(num(get(function() return w.EnemyArmyTier end, nil))))
+        vals[p .. ".Heisters.Amount"] = soldiers
+        vals[p .. ".Enemy.Amount"] = enemies
+        -- How many spawn at once isn't on the screen: keep 011's numbers, never above the army size.
+        if enemies and enemies > 0 then vals[p .. ".Enemy.SpawnAmount"] = math.min(8, enemies) end
+        if soldiers and soldiers > 0 then vals[p .. ".Heisters.SpawnAmount"] = math.min(6, soldiers) end
+    else
+        log("TW prep screen not open: press F7 on the turf war's soldier screen for the real army numbers")
     end
     local parts = {}
     -- Fixed fallbacks (0.2.2, worked in 011) for anything the campaign did not give us.

@@ -144,3 +144,23 @@ Pivot: the preparation screen already shows 17 vs 23, so the numbers are stored 
 
 Only F7 is needed this round: open the turf war's preparation with the army numbers on screen,
 press Ctrl+Alt+F7, and note the two numbers shown.
+
+## Rounds 4–6 (0.3.3–0.3.6): where the prep screen keeps the army numbers
+
+Same turf war each time; the screen showed army 19, enemies 12.
+- 0.3.3: no 19 or 12 in the turf war's numeric properties or in widgets named after turf/army.
+- 0.3.4: a dump of every visible number as text was capped at 150 lines, and each styled text is
+  drawn six times (three colours, each with a shadow), so it missed them.
+- 0.3.5: one layer per text, no cap. The enemy number is text on `UMG_MetaMenu_SendHoodlums`
+  ("Tier I (12 soldiers)"); the army number was no text at all.
+- 0.3.6: **`UMG_MetaMenu_SendHoodlums` has both as properties:** `SoldierCount=19` (the soldiers
+  slider, 10–25) and `Ai Army Size=12`, plus `EnemyGang`, `EnemyArmyTier` and `IsTurfWar`.
+
+## Round 7 (RockayStoryProbe 0.3.7): army numbers from the prep screen
+
+F7 reads `SoldierCount` and `Ai Army Size` from the open `UMG_MetaMenu_SendHoodlums` (the
+turf war's soldier screen), so F7 must be pressed there, after choosing the soldiers. How many
+spawn at once isn't on the screen, so those stay 8 and 6, capped at the army sizes. The failed
+routes (TMap read, Blueprint post-hook, discovery dumps) are removed.
+
+Expected: the mission shows your chosen soldiers vs the screen's enemy number.
