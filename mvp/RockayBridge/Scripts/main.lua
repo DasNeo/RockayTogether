@@ -1,8 +1,9 @@
 -- RockayBridge MVP (throwaway). Automatic: capture a quickplay win at its debrief, return the host
 -- to the campaign when the debrief's Continue is pressed (0.11.0, B1) and apply the result there
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
+-- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.14.0-mvp"
+local VERSION = "0.15.0-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -418,6 +419,127 @@ local function find_qp_class(want)
     return nil
 end
 
+-- Turf wars (0.15.0, experiments 010/011, moved from RockayStoryProbe 0.4.0) -------------------
+-- Quickplay has no turf wars, so the lobby is opened with the campaign mission ID. A quickplay
+-- start leaves the enemy and ally tiers unset (128), and the warzone level then spawns nobody.
+-- Ctrl+Alt+H on the turf war's soldier screen records what the campaign would send; when the
+-- mission's game state is created, those values are written into the live transfer handler's
+-- Meta2FPSData field by field (a table round trip wipes it) and the warzone numbers are sent.
+local TURF_FIELDS = { "PrimaryEnemyVariation", "PrimaryEnemyTier", "SecondaryEnemyVariation",
+    "SecondaryEnemyTier", "AllyVariation", "AllyTier", "FPSDifficulty", "ScenarioDifficulty", "Heat", "Respect" }
+
+local function num(v)
+    if v == nil then return nil end
+    local n = tonumber(v)
+    if n then return n end
+    local ok, g = pcall(function() return v:get() end)
+    if ok then return tonumber(g) end
+    return nil
+end
+
+local function is_turf(job)
+    local ok, t = pcall(function() return job:GetWarTile().TagName:ToString() end)
+    return ok and t ~= nil and t ~= "" and t ~= "None"
+end
+
+local function class_path(job)
+    local full = nil
+    pcall(function() full = job:GetId():GetFullName() end)
+    return full and full:match("%s(/.+)$") or nil
+end
+
+-- Returns the wanted.txt fields for a turf war, or nil and a reason.
+local function turf_capture(jm, job)
+    local w = first_live("UMG_MetaMenu_SendHoodlums_C")
+    if not w then return nil, "open the turf war's soldier screen (set the soldiers) and press Ctrl+Alt+H there" end
+    -- Soldiers: the screen's slider, a player choice the game stores on the turf war only on Start.
+    -- Enemies: the screen's copy of BP_CityMapComponent.GetAiArmySizeOnTile, which fails from Lua.
+    local soldiers = num(w.SoldierCount)
+    local enemies = num(w["Ai Army Size"])
+    if not soldiers or soldiers <= 0 or not enemies then return nil, "soldier screen gave no numbers" end
+    local ty = num(job:GetType()) or -1
+    local p = "MetaData.SmallHit." .. ((ty == 1) and "WZA" or "WZD")
+    -- How many spawn at once isn't on the screen: 8 and 6 (011), capped at the army sizes.
+    local meta = table.concat({ p .. ".Heisters.Amount:" .. soldiers, p .. ".Enemy.Amount:" .. enemies,
+        p .. ".Enemy.SpawnAmount:" .. math.min(8, enemies), p .. ".Heisters.SpawnAmount:" .. math.min(6, soldiers) }, ";")
+    -- Start-struct values from the campaign job manager (single-return functions only).
+    local r = {}
+    local function put(field, fn)
+        local ok, v = pcall(fn)
+        local n = ok and num(v) or nil
+        if n then r[field] = n else log("TURF_FPS " .. field .. " unavailable " .. tostring(v)) end
+    end
+    put("PrimaryEnemyVariation", function() return jm:GetPrimaryEnemyVariationFromMission(job) end)
+    if r.PrimaryEnemyVariation then put("PrimaryEnemyTier", function() return jm:GetEnemyTier(job, r.PrimaryEnemyVariation) end) end
+    put("SecondaryEnemyVariation", function() return jm:PickSecondaryEnemyVariationForMission(job) end)
+    if r.SecondaryEnemyVariation then put("SecondaryEnemyTier", function() return jm:GetEnemyTier(job, r.SecondaryEnemyVariation) end) end
+    put("AllyVariation", function() return job:GetAllyVariation() end)
+    if r.AllyVariation then put("AllyTier", function() return jm:GetEnemyTier(job, r.AllyVariation) end) end
+    put("ScenarioDifficulty", function() return jm:CalculateDifficultyForMission(job) end)
+    put("FPSDifficulty", function() return jm:GetFPS_DifficultyForMission(job) end)
+    put("Heat", function() return jm:CalculateHeatState(job, true) end)
+    local pm = first_live("META_PlayerManagerComponent")
+    if pm then put("Respect", function() return pm:GetPlayerRespect() end) end
+    local parts = {}
+    for _, f in ipairs(TURF_FIELDS) do if r[f] then parts[#parts + 1] = f .. ":" .. r[f] end end
+    local tile = ""
+    pcall(function() tile = job:GetOwningTile().TagName:ToString() end)
+    local path = class_path(job)
+    if not path then return nil, "no class path for the turf war" end
+    log("TURF_CAPTURE tile=" .. tile .. " soldiers=" .. soldiers .. " enemies=" .. enemies .. " fps=" .. table.concat(parts, ";"))
+    return { turf = 1, story = 1, tile = tile, soldiers = soldiers, class_path = path,
+        turf_meta = meta, turf_fps = table.concat(parts, ";") }
+end
+
+local function load_class(path)
+    local cls = StaticFindObject(path)
+    if not valid(cls) and LoadAsset ~= nil then
+        pcall(function() LoadAsset((path:gsub("_C$", ""))) end)
+        cls = StaticFindObject(path)
+    end
+    return valid(cls) and cls or nil
+end
+
+local TH_DEFAULT = "/Script/Common_Save.Default__IGS_MetaTransferHandler"
+local function send_turf_meta(ctx, list)
+    local th = StaticFindObject(TH_DEFAULT)
+    if not valid(th) or not list or list == "" then return end
+    for t, v in tostring(list):gmatch("([%w%.]+):(%-?%d+)") do
+        local ok = pcall(function() th:SetMetaData(ctx, { TagName = FName(t) }, tonumber(v)) end)
+        log("TURF_META " .. t .. "=" .. v .. " ok=" .. tostring(ok))
+    end
+end
+
+-- Level load: only for a hosted turf war whose result isn't applied yet.
+local function turf_level_patch()
+    local w = read_kv(WANTED_FILE)
+    if not w or w.turf ~= 1 or w.swapped ~= 1 then return end
+    local c = read_capture()
+    if c and c.consumed == 0 and capture_matches(c, w.campaign_id) then return end  -- already played
+    local h = first_live("IGS_MetaTransferHandler")
+    if not h then log("TURF_PATCH no live transfer handler"); return end
+    local s = nil
+    pcall(function() s = h.Meta2FPSData end)
+    if s == nil then log("TURF_PATCH no Meta2FPSData"); return end
+    local bad = {}
+    for f, n in tostring(w.turf_fps or ""):gmatch("(%w+):(%-?%d+)") do
+        local ok = pcall(function() s[f] = tonumber(n) end)
+        if not ok then bad[#bad + 1] = f end
+    end
+    local now = {}
+    for _, f in ipairs({ "PrimaryEnemyTier", "SecondaryEnemyTier", "AllyTier" }) do
+        now[#now + 1] = f .. "=" .. tostring(num(s[f]))
+    end
+    log("TURF_PATCH " .. tostring(w.turf_fps) .. " -> " .. table.concat(now, " ")
+        .. (#bad > 0 and (" failed " .. table.concat(bad, ",")) or ""))
+    send_turf_meta(h, w.turf_meta)
+end
+pcall(function()
+    NotifyOnNewObject("/Script/BF_FrameworkGame.IGS_GameStateGame", function()
+        try("TURF_PATCH", turf_level_patch)
+    end)
+end)
+
 local qjm_seen = 0
 local last_diag = nil
 local function diag(msg)
@@ -501,7 +623,13 @@ local function try_swap()
     end)
     if LEVEL_SCAN and not job and w.fps and w.fps ~= "?" then job = find_by_level(qjm, w) end
     if job then log("SWAP job found") else
-        local cls = find_qp_class(w.campaign_id)
+        local cls = nil
+        if w.turf == 1 and w.class_path then
+            cls = load_class(w.class_path)
+            log("SWAP turf war, lobby with the campaign ID " .. tostring(w.class_path))
+        else
+            cls = find_qp_class(w.campaign_id)
+        end
         if not cls then log("SWAP_FAIL no quickplay class for " .. tostring(w.campaign_id)); return end
         job = qjm:DEBUG_CreateMission(cls)
         log("SWAP job created " .. tostring(valid(job) and job:GetFullName()))
@@ -770,10 +898,22 @@ end
 local function host_coop()
     local jm, job, id = current_job()
     if not job or not id then log("HOST_ABORT open a campaign job's preparation first"); return end
-    if not JOBMAP[id] and not find_qp_class(id) then log("HOST_ABORT no quickplay version of " .. id); return end
+    local turf = nil
+    if is_turf(job) then
+        local why
+        turf, why = turf_capture(jm, job)
+        if not turf then log("HOST_ABORT turf war: " .. tostring(why)); return end
+    elseif not JOBMAP[id] and not find_qp_class(id) then
+        log("HOST_ABORT no quickplay version of " .. id); return
+    end
     local w = read_kv(WANTED_FILE)
     if w and w.campaign_id == id then w.swapped = 0; write_kv(WANTED_FILE, w) end
     set_wanted(id, job)
+    if turf then
+        local w3 = read_kv(WANTED_FILE) or {}
+        for k, v in pairs(turf) do w3[k] = v end
+        write_kv(WANTED_FILE, w3)
+    end
     -- 0.6.0 GameplayStatics.OpenLevel hung on the loading screen; 0.6.2 "Quit To Menu" did
     -- nothing. The pause menu's own quit uses the async loader BF_Loading.IGS_OpenLevel
     -- (OpenLevel + Activate), which also drives the loading screen. Target the multiplayer menu.

@@ -248,7 +248,20 @@ Tile 24 again, 18 soldiers on the slider, 12 enemies. Bridge log: `TURF_SOLDIERS
 A bridged turf war now plays and resolves like a campaign one, for the host. The difficulty chosen in
 the lobby still doesn't carry over (011 round 3).
 
+## Round 10: everything in RockayBridge 0.15.0
+
+The probe is no longer needed for turf wars. Ctrl+Alt+H on the turf war's soldier screen:
+- reads soldiers and enemies from the screen, and the gangs, tiers, difficulties, heat and respect
+  from the campaign job manager (the secondary gang now from `PickSecondaryEnemyVariationForMission`;
+  HubVariant stays quickplay's), log `TURF_CAPTURE …`;
+- writes them to wanted.txt (`turf=1`, `story=1`, `class_path`, `turf_meta`, `turf_fps`);
+- opens the lobby with the campaign mission class instead of a quickplay one;
+- at level load (`IGS_GameStateGame` created) patches `Meta2FPSData` and sends the warzone numbers,
+  log `TURF_PATCH …`, `TURF_META …`. Skipped once the result is captured.
+
+The cost and busy soldiers (round 9) stay as they were. Pass: the same 18 vs 12 fight, cost and busy
+soldiers as round 9, using only Ctrl+Alt+H.
+
 ## Next step
 
-Move the turf-war pieces out of the probe into RockayBridge (F7 capture, the level-load patch, the
-soldier count), then one run with a guest.
+Game test round 10, then one run with a guest.
