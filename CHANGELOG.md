@@ -2,6 +2,9 @@
 
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 
+- RockayBridge 0.16.0: Ctrl+Alt+H opens the multiplayer menu with `?listen`, as Play does.
+  Before, guests could see the invite but timed out joining any Ctrl+Alt+H lobby. Press Play once
+  after starting the game, or the lobby has no join code.
 - RockayBridge 0.15.0: turf wars need only Ctrl+Alt+H on the soldier screen. The capture, the
   lobby with the campaign mission ID and the level-load patch moved here from RockayStoryProbe.
   0.15.1 also sends the mission's backdrop, tile environment and lighting, as the campaign does.

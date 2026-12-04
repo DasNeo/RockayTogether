@@ -3,7 +3,7 @@
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.15.3-mvp"
+local VERSION = "0.16.0-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -946,7 +946,9 @@ local function host_coop()
         if valid(req) then req:Activate(); signed = true; log("HOST_LOGIN requested") end
     end)
     local function go()
-        local action = loader:OpenLevel(jm, FName("MultiplayerMenu"), true, "")
+        -- "?listen" as the title screen's Play does (UMG_MainMenuBase.OnShouldOpenMultiplayer).
+        -- Without it the host advertised the session but never accepted the guest (timeout, 0.15.3).
+        local action = loader:OpenLevel(jm, FName("MultiplayerMenu"), true, "?listen")
         if not valid(action) then log("HOST_ABORT OpenLevel returned no action"); return end
         log("HOST loading MultiplayerMenu via IGS_OpenLevel for " .. id)
         action:Activate()

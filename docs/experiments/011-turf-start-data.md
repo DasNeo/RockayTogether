@@ -299,6 +299,24 @@ turf-war mission ID it picks for the tile, and the lobby opened with that ID fil
 `MapTile.GetBackdropType` returned nothing from Lua and `GetFPSMissionInfo` fails (the error object
 is a function, as with the other struct returns). 0.15.3 drops those reads; nothing to patch.
 
+## Guest run 1: no guest can join a Ctrl+Alt+H lobby (FAIL, fixed in 0.16.0)
+
+- Turf-war lobby from Ctrl+Alt+H: invite button enabled, 3 open slots, but no join code and the
+  invite did nothing. The guest's joins timed out.
+- Isolation: with all Rockay mods off, then with only RockayBridge, then with all three, the guest
+  joined a plain lobby opened from Play. So the mods don't break joining; the Ctrl+Alt+H path does.
+- With Play pressed once after starting the game, the Ctrl+Alt+H lobby showed a join code and the
+  invite arrived, but the join still timed out, for the turf war and for Gas Station alike.
+- No guest had ever joined a Ctrl+Alt+H lobby: MVP step 2 used a lobby opened from Play, and
+  0.9.4's invites were only checked solo.
+
+**Cause:** the title screen's Play opens the multiplayer menu with `?listen`
+(`UMG_MainMenuBase.OnShouldOpenMultiplayer` → `IGS_OpenLevel(MultiplayerMenu, true, "?listen")`).
+Ctrl+Alt+H opened it with no options, so the host advertised a session but wasn't a listen
+server. 0.16.0 passes `?listen`. The missing join code without Play is a separate issue: the
+bridge's sign-in (`LoginUser` with empty credentials) doesn't do everything Play does. Until that's
+fixed, press Play once after starting the game.
+
 ## Next step
 
-One run with a guest.
+Guest run 2: Play once, then Ctrl+Alt+H (Gas Station, then the turf war); the guest should join.
