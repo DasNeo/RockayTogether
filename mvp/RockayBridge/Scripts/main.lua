@@ -2,7 +2,7 @@
 -- to the campaign when the debrief's Continue is pressed (0.11.0, B1) and apply the result there
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.13.0-mvp"
+local VERSION = "0.14.0-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -214,6 +214,40 @@ local function set_out_params(ctx, key)
     end
 end
 
+-- Turf war (0.14.0, 011): do what the soldier screen's Start does before the campaign runs the
+-- result. The campaign reads the turf war's soldier count both for the sending cost
+-- (PayMoneyForTurfWar -> GetSendingCostOfSoldiers) and for the soldiers that stay busy until the
+-- next day (ActionsAfter* -> UpdateArmyAfterMission(sent, lost)). The bridge skipped Start, so the
+-- count was 0: no cost, and only the losses counted.
+local function turf_start(jm, job)
+    -- read_kv and WANTED_FILE are defined further down; read wanted.txt here like capture_matches.
+    local w = {}
+    local fh = io.open(DIR .. "wanted.txt", "r")
+    if fh then
+        for line in fh:lines() do
+            local k, v = line:match("^([%w_]+)=(.*)$")
+            if k then w[k] = v end
+        end
+        fh:close()
+    end
+    local soldiers = tonumber(w.soldiers or "")
+    if not soldiers or soldiers <= 0 then return end
+    local is_turf = false
+    pcall(function() is_turf = job:IsA(StaticFindObject("/Script/CrimeBossMeta.META_TurfWar")) end)
+    if not is_turf then
+        pcall(function() is_turf = job:GetWarTile() ~= nil end)
+    end
+    if not is_turf then return end
+    local ok = try("TURF_SOLDIERS", function() job:SetPLayersSoldiersAmount(soldiers) end)
+    local now = nil
+    pcall(function() now = job:GetPLayersSoldiersAmount() end)
+    log("TURF_SOLDIERS set=" .. soldiers .. " ok=" .. tostring(ok) .. " read_back=" .. tostring(now))
+    local ty = nil
+    pcall(function() ty = job:GetType() end)
+    local paid = try("TURF_PAY", function() jm:PayMoneyForTurfWar(ty) end)
+    log("TURF_PAY job_type=" .. tostring(ty) .. " ok=" .. tostring(paid))
+end
+
 local applying = false
 -- target (B2): { jm, job, id } of a job found on the city map; skips the "job selected" wait.
 local function apply(force, target)
@@ -250,6 +284,7 @@ local function apply(force, target)
         log("APPLY no captured payout, using objective value=" .. tostring(money))
     end
     set_out_params(jm, key)
+    turf_start(jm, job)
     local fps = {
         bIsFilled = true, MissionResult = 2, MoneyCollected = money, LootBagsCollected = 0,
         bAlarmTriggered = false, bCleanExecution = (c and c.clean == "true") or false,

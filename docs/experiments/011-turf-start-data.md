@@ -213,3 +213,24 @@ After restoring the career to the game's own copy from before an accidental camp
 Make the bridge do what Start does for the turf war, without launching the campaign mission: set
 the soldier count on the turf war and charge the sending cost, and find where the campaign marks
 soldiers as busy until the next day.
+
+## Round 9 (RockayBridge 0.14.0, RockayStoryProbe 0.4.0): cost and busy soldiers
+
+Where the campaign does it (`BP_JobManagerComponent`):
+- **Cost:** `PayMoneyForTurfWar(job type)` charges `GetSendingCostOfSoldiers(type, soldiers)` through
+  `ChangeBalance`, with the soldiers read from the turf war (`GetPLayersSoldiersAmount`).
+- **Busy soldiers:** after the mission, `ActionsAfterAttackRival` (and the neutral/defence variants)
+  calls `UpdateArmyAfterMission(sent, lost)`, again with the turf war's soldier count.
+- The soldier screen's Start sets that count (`SetPLayersSoldiersAmount`). The bridge skipped Start,
+  so the count was 0: no cost, and only the losses counted.
+
+Change:
+- **Probe 0.4.0:** F11 writes the soldiers sent into the bridge's `wanted.txt` (`soldiers=`).
+- **Bridge 0.14.0:** before `ProcessReturnedFromFpsData` on a turf war, it sets the turf war's soldier
+  count and calls `PayMoneyForTurfWar(job type)`. Log: `TURF_SOLDIERS …`, `TURF_PAY …`.
+
+Career reset to the game's own pre-mission copy (Tile 24, $151,860, army 25); the replaced files
+are in `.local/backups/pre-011-cost-2026-12-04`.
+
+Expected after the win: cash down by the sending cost ($28,100 for 19 soldiers, as on the screen),
+and the sent soldiers unavailable until the next day.

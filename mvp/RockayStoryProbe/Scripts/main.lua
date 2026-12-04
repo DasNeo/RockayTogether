@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.3.9"
+local VERSION = "0.4.0"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -575,8 +575,11 @@ local function open_lobby()
     try("F11_SET", function() log("F11 SetCurrentJob=" .. tostring(qjm:SetCurrentJob(job))) end)
     local qp_id = cname(get(function() return job:GetId() end)) or "?"
     -- Tell RockayBridge which campaign job a win in this lobby belongs to (its wanted.txt format).
+    -- 0.4.0: pass the soldiers sent to the bridge, which sets them on the turf war before the apply
+    -- (sending cost, soldiers busy until the next day).
+    local soldiers = tostring(c.turf_meta or ""):match("Heisters%.Amount:(%d+)") or ""
     write_kv(BRIDGE_WANTED, { campaign_id = c.campaign_id, qp_id = qp_id, fps = c.fps, scenario = c.scenario,
-        swapped = 1, need_session = 0, story = 1, tile = c.tile or "", stamp = os.time() })
+        swapped = 1, need_session = 0, story = 1, tile = c.tile or "", soldiers = soldiers, stamp = os.time() })
     log("F11 RockayBridge wanted.txt -> campaign=" .. c.campaign_id .. " qp=" .. qp_id)
     if valid(cur) then log("F11 RESULT lobby switched to " .. qp_id .. " via " .. used.label); return end
     local opened = false
