@@ -116,3 +116,31 @@ West End (Tile 16), attack. The campaign showed enemy 20 (tier 3) and your army 
   1/2/4/8. Respect comes from `META_PlayerManagerComponent`.
 
 Expected for West End: 22 vs 20, allies at tier 1.
+
+## Round 3 result (0.3.2): tiers right, army numbers still fixed
+
+Riverside (Tile 5), attack. Prep screen: your army 17 (tier 1), enemies 23 (tier 1), reward
+2 soldiers, daily income $4,690, preparation cost $26,400. Lobby on Hard.
+- **In the mission:** 20 vs 30 again (the fallbacks); enemy type and tiers correct.
+- **Back in the campaign:** turf-war result screen (+330 XP, +$4,690 daily income, +2 soldiers,
+  shown as Normal difficulty), tile to Baker, army 23/23 → 25/25, cash unchanged at $151.86K.
+- **Tier values:** the enemy tier for a tier-1 gang read 0, and tier 3 read 4 in round 2. So the
+  FPS tiers are not bit flags, and 0.3.2's ally mapping (tier 1 → 1) was wrong. Round 2's stand-in,
+  `GetEnemyTier` for the ally gang, gave 0 for a tier-1 army and was right.
+- **Army numbers, both routes failed:** `GetPlayerArmyAmount` with an out table errored, like
+  every out-parameter call so far, and the Blueprint post-hook on `GetAiArmySizeOnTile` registered
+  but never fired when `ApplyEnemyStrength` was called from Lua.
+- **Not like a campaign turf war yet** (unchecked against one): the $26,400 preparation cost
+  wasn't charged, soldiers lost in the fight weren't taken off the army, and the lobby's
+  difficulty doesn't carry over.
+
+## Round 4 (RockayStoryProbe 0.3.3): find the prep screen's numbers
+
+Pivot: the preparation screen already shows 17 vs 23, so the numbers are stored somewhere.
+- F7 logs the numeric properties of the turf war object and of every visible widget whose class
+  name mentions turf, war, army, soldier, prep, strength or gang, plus the names of all visible
+  widget classes (`ARMY …` lines).
+- The ally tier goes back to `GetEnemyTier` for the ally gang.
+
+Only F7 is needed this round: open the turf war's preparation with the army numbers on screen,
+press Ctrl+Alt+F7, and note the two numbers shown.

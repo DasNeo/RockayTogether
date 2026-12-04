@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.3.2"
+local VERSION = "0.3.3"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -237,6 +237,52 @@ local function player_manager()
     return first_live("META_PlayerManagerComponent") or first_live("IGS_PlayerManagerBaseComponent")
 end
 
+-- 0.3.3: the prep screen shows both army numbers (011 round 3: 17 vs 23). Find where they live:
+-- numeric properties of the turf war object and of live widgets whose class looks related.
+local function numeric_props(o, max_depth)
+    local outp = {}
+    local cls = get(function() return o:GetClass() end, nil)
+    local depth = 0
+    while valid(cls) and depth < (max_depth or 3) do
+        local cn = cname(cls) or "?"
+        if cn == "UserWidget" or cn == "Object" or cn == "Widget" then break end
+        pcall(function()
+            cls:ForEachProperty(function(prop)
+                local name = get(function() return prop:GetFName():ToString() end, nil)
+                if name then
+                    local v = get(function() return o[name] end, nil)
+                    if type(v) == "number" or type(v) == "boolean" then outp[#outp + 1] = name .. "=" .. tostring(v) end
+                end
+            end)
+        end)
+        cls = get(function() return cls:GetSuperStruct() end, nil)
+        depth = depth + 1
+    end
+    return outp
+end
+
+local function army_discovery(cur)
+    log("ARMY turf war props: " .. table.concat(numeric_props(cur, 4), " "))
+    local seen, names = 0, {}
+    for _, w in ipairs(FindAllOf("UserWidget") or {}) do
+        if live(w) then
+            local cn = cname(get(function() return w:GetClass() end, nil)) or "?"
+            local vis = get(function() return w:IsVisible() end, false)
+            if vis then names[cn] = true end
+            local low = cn:lower()
+            if vis and (low:find("turf") or low:find("war") or low:find("army") or low:find("soldier")
+                or low:find("prep") or low:find("strength") or low:find("gang")) then
+                seen = seen + 1
+                if seen <= 25 then log("ARMY widget " .. cn .. ": " .. table.concat(numeric_props(w, 2), " ")) end
+            end
+        end
+    end
+    local all = {}
+    for n in pairs(names) do all[#all + 1] = n end
+    table.sort(all)
+    log("ARMY visible widget classes (" .. #all .. "): " .. table.concat(all, " "))
+end
+
 -- Returns "tag:value;tag:value" for a turf war, nil for any other job.
 local function turf_meta(jm, cur)
     local war = get(function() return cur:GetWarTile().TagName:ToString() end, nil)
@@ -256,6 +302,7 @@ local function turf_meta(jm, cur)
         soldiers = avail
     end
     vals[p .. ".Heisters.Amount"] = soldiers
+    pcall(function() army_discovery(cur) end)
     hook_army()
     army_seen = nil
     local ok, err = pcall(function()
@@ -298,17 +345,13 @@ local function turf_fps(jm, cur)
         put("PrimaryEnemyTier", "GetEnemyTier", function() return jm:GetEnemyTier(cur, r.PrimaryEnemyVariation) end)
     end
     put("AllyVariation", "GetAllyVariation", function() return cur:GetAllyVariation() end)
-    -- EMETA_ArmyTier Low/Normal/High/Special -> EIGS_AITiers Tier1/Tier2/Tier3/Special. The FPS values
-    -- are bit flags (1/2/4/8, Unknown 128): tier 4 showed as "tier 3" in 011 round 2.
-    local META_TO_FPS = { [0] = 1, [1] = 2, [2] = 4, [3] = 8 }
-    local pm = player_manager()
-    if pm then
-        local raw = nil
-        put("AllyTierMeta", "GetPlayerArmyTier", function() raw = pm:GetPlayerArmyTier(); return raw end)
-        if r.AllyTierMeta and META_TO_FPS[r.AllyTierMeta] then r.AllyTier = META_TO_FPS[r.AllyTierMeta] end
-        r.AllyTierMeta = nil
-        put("Respect", "GetPlayerRespect", function() return pm:GetPlayerRespect() end)
+    -- 0.3.3: ally tier via GetEnemyTier for the ally gang (round 2: 0 for a tier-1 army; round 3:
+    -- enemy tier 1 = 0, tier 3 = 4). Respect from the meta player manager.
+    if r.AllyVariation then
+        put("AllyTier", "GetEnemyTier(ally)", function() return jm:GetEnemyTier(cur, r.AllyVariation) end)
     end
+    local pm = player_manager()
+    if pm then put("Respect", "GetPlayerRespect", function() return pm:GetPlayerRespect() end) end
     put("ScenarioDifficulty", "CalculateDifficultyForMission", function() return jm:CalculateDifficultyForMission(cur) end)
     put("FPSDifficulty", "GetFPS_DifficultyForMission", function() return jm:GetFPS_DifficultyForMission(cur) end)
     put("Heat", "CalculateHeatState", function() return jm:CalculateHeatState(cur, true) end)
