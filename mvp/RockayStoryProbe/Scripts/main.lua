@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.3.8"
+local VERSION = "0.3.9"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -266,8 +266,14 @@ local function turf_meta(jm, cur)
         vals[p .. ".Enemy.SpawnAmount"] = sai
         vals[p .. ".Heisters.SpawnAmount"] = spl
     end
+    -- 0.3.9: GetAiArmySizeOnTile fails from Lua whatever the arguments (round 8, third route), so
+    -- fall back to the screen's copy of its result, which the game computed with that call.
     if w and not vals[p .. ".Enemy.Amount"] then
-        log("TW for comparison, the soldier screen shows enemies=" .. tostring(num(get(function() return w["Ai Army Size"] end, nil))))
+        local e = num(get(function() return w["Ai Army Size"] end, nil))
+        log("TW enemies from the soldier screen (GetAiArmySizeOnTile result)=" .. tostring(e))
+        vals[p .. ".Enemy.Amount"] = e
+        if e and e > 0 then vals[p .. ".Enemy.SpawnAmount"] = math.min(8, e) end
+        if soldiers and soldiers > 0 then vals[p .. ".Heisters.SpawnAmount"] = math.min(6, soldiers) end
     end
     local parts = {}
     -- Fixed fallbacks (0.2.2, worked in 011) for anything the campaign did not give us.

@@ -185,3 +185,9 @@ the headless ModKit editor:
   with plain return values; the gang from `GetEnemyGangFromTurfMission` the same way, else from the
   screen. If the call still fails, the log shows the screen's enemy number for comparison and the
   fixed fallbacks are used.
+
+Round 8 F7 (Tile 24, screen 19 vs 12): soldiers 19 from the slider. `GetEnemyGangFromTurfMission`
+and `GetAiArmySizeOnTile(tile, gang, job type)` both failed again, with an out table and without.
+That is the third route for these out-parameter functions, so it's closed. **0.3.9** falls back to
+the soldier screen's `Ai Army Size`, which the game computed with that same call; the fixed 30
+stays only for when the screen isn't open.
