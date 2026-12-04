@@ -3,7 +3,7 @@
 Updated 2026-12-03.
 
 **Current step:** issue #8, turf wars ([010](experiments/010-turf-wars.md), RockayBridge 0.13.0,
-RockayStoryProbe 0.3.0): a turf war won in a quickplay lobby applies (the tile changes hands),
+RockayStoryProbe 0.3.9): a turf war won in a quickplay lobby applies (the tile changes hands),
 and with [011](experiments/011-turf-start-data.md) the fight works too: patching the start
 struct's tiers and gang in place at level load spawns enemies, allies and the captain. The values now
 come from the campaign (gang, tiers) and the soldier screen (soldiers, enemies); the mission matches the
