@@ -191,3 +191,25 @@ and `GetAiArmySizeOnTile(tile, gang, job type)` both failed again, with an out t
 That is the third route for these out-parameter functions, so it's closed. **0.3.9** falls back to
 the soldier screen's `Ai Army Size`, which the game computed with that same call; the fixed 30
 stays only for when the screen isn't open.
+
+## Round 8 result (0.3.9, bridged, Tile 24): PASS for the fight
+
+After restoring the career to the game's own copy from before an accidental campaign start
+(`.local/backups/pre-restore-011-2026-12-04` holds the replaced files):
+- F7: soldiers 19 from the slider, enemies 12 from the soldier screen; all four warzone numbers
+  came from the campaign side (`… (campaign)`). F11 lobby, level patch, instant win.
+- **The mission showed 19 vs 12 with the right gang.** Continue returned to the campaign, Tile 24
+  went to Baker, and the army dropped by the soldiers lost.
+- **Still different from a campaign turf war:**
+  - the preparation cost ($28,100 for 19 soldiers) was not charged;
+  - the sent soldiers stayed available (20/20) instead of being busy until the next day.
+
+  Both come from the soldier screen's Start button, which the bridge skips: it calls
+  `META_TurfWar.SetPLayersSoldiersAmount` and `SetEnemyGang`, and `StartCurrentJob` then charges
+  `GetSendingCostOfSoldiers` and commits the soldiers.
+
+## Next step
+
+Make the bridge do what Start does for the turf war, without launching the campaign mission: set
+the soldier count on the turf war and charge the sending cost, and find where the campaign marks
+soldiers as busy until the next day.

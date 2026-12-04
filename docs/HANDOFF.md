@@ -5,13 +5,14 @@ Updated 2026-12-03.
 **Current step:** issue #8, turf wars ([010](experiments/010-turf-wars.md), RockayBridge 0.13.0,
 RockayStoryProbe 0.3.0): a turf war won in a quickplay lobby applies (the tile changes hands),
 and with [011](experiments/011-turf-start-data.md) the fight works too: patching the start
-struct's tiers and gang in place at level load spawns enemies, allies and the captain. The values
-still come from a fixed campaign dump, not from the tile being attacked.
+struct's tiers and gang in place at level load spawns enemies, allies and the captain. The values now
+come from the campaign (gang, tiers) and the soldier screen (soldiers, enemies); the mission matches the
+screen. Still missing: the preparation cost and soldiers busy until the next day.
 Issue #2 (guest mirror) is in PR #17.
 MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
 next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.13.0 (Ctrl+Alt+H host, C back to campaign);
-story probe: `mvp/RockayStoryProbe` 0.3.0 (Ctrl+Alt+F7/F10/F11, F5 turf patch variant).
+story probe: `mvp/RockayStoryProbe` 0.3.9 (Ctrl+Alt+F7/F10/F11, F5 turf patch variant).
 Saves are unencrypted zlib-compressed JSON with no account binding found
 ([005](experiments/005-save-portability.md)); an edited, re-encoded career
 loads in game. Guest copy test pending.

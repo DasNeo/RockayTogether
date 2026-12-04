@@ -7,6 +7,9 @@
   handler's `Meta2FPSData` field by field when the mission's game state is created. Enemies,
   allies and the captain spawn; the win returns to the campaign and the tile goes to Baker.
   Ctrl+Alt+F5 switches the patch variant, Ctrl+Alt+F12 patches by hand.
+  RockayStoryProbe 0.3.1–0.3.9: the gang and tiers come from the campaign job manager, your
+  soldiers from the soldier screen's slider and the enemy army from the same screen; a bridged
+  turf war now plays with the screen's numbers. Cost and busy soldiers are not applied yet.
   [011](docs/experiments/011-turf-start-data.md)
 
 ## Experiment 010 — turf wars: apply works, fight stays empty (2026-12-03)
