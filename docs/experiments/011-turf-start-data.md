@@ -164,3 +164,24 @@ spawn at once isn't on the screen, so those stay 8 and 6, capped at the army siz
 routes (TMap read, Blueprint post-hook, discovery dumps) are removed.
 
 Expected: the mission shows your chosen soldiers vs the screen's enemy number.
+
+## Where the soldier screen gets its numbers (ModKit export)
+
+`UMG_MetaMenu_SendHoodlums` (`/Game/00_Main/Maps/MetaGame/MetaMenu/CommonWidgets/`), exported with
+the headless ModKit editor:
+- **Enemies:** `InitEnemyArmyInfo` takes the tile and gang from
+  `BP_CityMapComponent.GetEnemyGangFromTurfMission(mission)`, then calls
+  `GetAiArmySizeOnTile(tile, gang, job type)` and keeps `AiArmySize`. 010 called it with only tile and
+  gang, so its failure may have been the argument list, not the out parameters.
+- **Your soldiers:** the slider. It starts at the tile's minimum
+  (`MapTile.GetMinAmountOfSoldiersForAttack` / `…ForDefence`) and goes up to your available army.
+  Only Start writes the choice onto the turf war (`SetPLayersSoldiersAmount`, with `SetEnemyGang`),
+  which is why the turf war read 0 at F7.
+
+## Round 8 (RockayStoryProbe 0.3.8)
+
+- Own soldiers: the slider's `SoldierCount` (the maintainer's choice to keep this from the screen).
+- Enemies and spawn counts: `GetAiArmySizeOnTile(tile, gang, job type)`, tried with an out table and
+  with plain return values; the gang from `GetEnemyGangFromTurfMission` the same way, else from the
+  screen. If the call still fails, the log shows the screen's enemy number for comparison and the
+  fixed fallbacks are used.

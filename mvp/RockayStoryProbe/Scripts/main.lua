@@ -16,7 +16,7 @@
 -- meta2fps_last.txt, and the first dump also to meta2fps_campaign.txt (take it in a turf war
 -- started from the campaign). Ctrl+Alt+F12 copies the campaign dump's enemy and ally fields into
 -- the running mission's struct and sends the turf numbers again.
-local VERSION = "0.3.7"
+local VERSION = "0.3.8"
 local DIR = "Mods\\RockayStoryProbe\\"
 local DUMP_FILE = DIR .. "story_dump.txt"
 local CAND_FILE = DIR .. "candidate.txt"
@@ -221,24 +221,53 @@ local function turf_meta(jm, cur)
     local ty = tonumber(get(function() return cur:GetType() end, -1)) or -1
     local p = "MetaData.SmallHit." .. ((ty == 1) and "WZA" or "WZD")
     local function tg(s) return gtag(p .. s) end
-    -- 0.3.7: the preparation screen (UMG_MetaMenu_SendHoodlums) holds both numbers: SoldierCount is
-    -- the soldiers slider, "Ai Army Size" the enemy army (011 round 6: 19 and 12, as on screen).
-    -- Out-parameter calls, the MetaData map and a Blueprint post-hook all failed before.
+    -- 0.3.8: own soldiers from the soldier screen's slider (SoldierCount, a player choice that the
+    -- game stores on the turf war only on Start). Enemy army from the city map, as the screen gets it:
+    -- GetAiArmySizeOnTile(tile, gang, job type). 010 called it without the job type.
     local vals = {}
     local w = first_live("UMG_MetaMenu_SendHoodlums_C")
-    if w then
-        local soldiers = num(get(function() return w.SoldierCount end, nil))
-        local enemies = num(get(function() return w["Ai Army Size"] end, nil))
-        log("TW prep screen SoldierCount=" .. tostring(soldiers) .. " AiArmySize=" .. tostring(enemies)
-            .. " EnemyGang=" .. tostring(num(get(function() return w.EnemyGang end, nil)))
-            .. " EnemyArmyTier=" .. tostring(num(get(function() return w.EnemyArmyTier end, nil))))
-        vals[p .. ".Heisters.Amount"] = soldiers
-        vals[p .. ".Enemy.Amount"] = enemies
-        -- How many spawn at once isn't on the screen: keep 011's numbers, never above the army size.
-        if enemies and enemies > 0 then vals[p .. ".Enemy.SpawnAmount"] = math.min(8, enemies) end
-        if soldiers and soldiers > 0 then vals[p .. ".Heisters.SpawnAmount"] = math.min(6, soldiers) end
-    else
-        log("TW prep screen not open: press F7 on the turf war's soldier screen for the real army numbers")
+    local soldiers = w and num(get(function() return w.SoldierCount end, nil)) or nil
+    log("TW soldiers from slider=" .. tostring(soldiers) .. (w and "" or " (soldier screen not open)"))
+    vals[p .. ".Heisters.Amount"] = soldiers
+    local cm = first_live("BP_CityMapComponent_C")
+    local tile = get(function() return cur:GetWarTile() end, nil)
+    local gang = nil
+    if cm then
+        local o = {}
+        local ok, r1, r2 = pcall(function() return cm:GetEnemyGangFromTurfMission(cur, o) end)
+        gang = num(o.Gang) or num(r1)
+        log("TW GetEnemyGangFromTurfMission ok=" .. tostring(ok) .. " ret=" .. tostring(r1) .. "," .. tostring(r2)
+            .. " out.Gang=" .. tostring(num(o.Gang)) .. (ok and "" or " " .. tostring(r1)))
+        if gang == nil then
+            ok, r1, r2 = pcall(function() return cm:GetEnemyGangFromTurfMission(cur) end)
+            gang = num(r1)
+            log("TW GetEnemyGangFromTurfMission(no table) ok=" .. tostring(ok) .. " ret=" .. tostring(r1) .. "," .. tostring(r2))
+        end
+    end
+    if gang == nil and w then
+        gang = num(get(function() return w.EnemyGang end, nil))
+        log("TW gang from the soldier screen=" .. tostring(gang))
+    end
+    if cm and tile and gang then
+        local o = {}
+        local ok, r1, r2, r3 = pcall(function() return cm:GetAiArmySizeOnTile(tile, gang, ty, o) end)
+        log("TW GetAiArmySizeOnTile(tile, gang, type, out) ok=" .. tostring(ok) .. " ret=" .. tostring(r1) .. ","
+            .. tostring(r2) .. "," .. tostring(r3) .. " out=" .. tostring(num(o.AiArmySize)) .. ","
+            .. tostring(num(o.ConcurrentlySpawnedAiSoldiers)) .. "," .. tostring(num(o.ConcurrentlySpawnedPlayerSoldiers))
+            .. (ok and "" or " " .. tostring(r1)))
+        local size, sai, spl = num(o.AiArmySize), num(o.ConcurrentlySpawnedAiSoldiers), num(o.ConcurrentlySpawnedPlayerSoldiers)
+        if size == nil then
+            ok, r1, r2, r3 = pcall(function() return cm:GetAiArmySizeOnTile(tile, gang, ty) end)
+            log("TW GetAiArmySizeOnTile(tile, gang, type) ok=" .. tostring(ok) .. " ret=" .. tostring(r1) .. ","
+                .. tostring(r2) .. "," .. tostring(r3))
+            if ok then size, sai, spl = num(r1), num(r2), num(r3) end
+        end
+        vals[p .. ".Enemy.Amount"] = size
+        vals[p .. ".Enemy.SpawnAmount"] = sai
+        vals[p .. ".Heisters.SpawnAmount"] = spl
+    end
+    if w and not vals[p .. ".Enemy.Amount"] then
+        log("TW for comparison, the soldier screen shows enemies=" .. tostring(num(get(function() return w["Ai Army Size"] end, nil))))
     end
     local parts = {}
     -- Fixed fallbacks (0.2.2, worked in 011) for anything the campaign did not give us.
