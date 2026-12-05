@@ -11,6 +11,7 @@
 - RockayBridge 0.17.4: no crash without hooks; a hook-free pawn watch (`PAWN_WATCH`) replaces the trace.
 - RockayBridge 0.18.0: guest guard. When a guest's pawn dies, the bridge clears the level's `ScriptManagerInstance` for 1.8 s so the turf war's script manager can't swap the host, then restores it, undoes the host's input freeze and swaps the guest. Ctrl+Alt+K arms the same guard for the host's next death (solo test). Dead state now read from `ObjectStatus.R_IsDead`.
 - RockayBridge 0.18.1: the guard and the pawn watch find the game mode and controllers every 2 s instead of scanning all objects up to 11 times a second (0.18.0 lagged); guard check every 200 ms.
+- RockayBridge 0.18.2: the guard lifts the host's input freeze right after a guest's death instead of after the 1.8 s window.
 
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 

@@ -180,9 +180,25 @@ Respawn worked again (bridge swap ~2 s after death), arms still pink. FPS looked
 but the game still felt a bit laggy: no frame-rate drop, so more likely short hitches, for example
 the 2 s object scan or the older 250 ms loop's file reads. Not chased further for now.
 
+### Guest run (0.18.1): passed
+
+Harbour turf war (Tile 24), 20 soldiers, 12 enemies, two players. The guest died five times; each
+time the log shows `GUARD guest died ... cleared=true`, `restored=true` 2 s later and a new guest pawn,
+while the host's pawn never changed. The mission ended normally (`QP_RESULT result=2 humans=2`).
+**The pass condition is met**: a dead guest ends up in a living soldier and keeps playing, and the host
+is no longer moved.
+
+One issue: the host was frozen from each guest death until the guest respawned. The SCM's
+`SetIgnoreMoveInput(true)` on the host runs at the death; the bridge only reset it at the end of the
+window. 0.18.2 resets it as soon as the guard has cleared the script manager (and again at restore),
+so the host should be frozen for at most about 0.2 s.
+
+Still open, outside this experiment: pink first-person arms after any swap, a slight lag in turf wars
+with the bridge (FPS fine).
+
 ## Next step
 
-Guest run (2) on the restored pre-012 save. If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
+Check 0.18.2 at the next guest session (host not frozen). Experiment 012 is otherwise done. If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
 
 Earlier options, cheapest first:
 

@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.1-mvp"
+local VERSION = "0.18.2-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1009,6 +1009,7 @@ end
 local GUARD_MS = 1800
 local guard_done = {}
 local guard_busy = false
+local guard_cache = { gm = nil, remotes = {}, me = nil }
 local guard_self = false  -- Ctrl+Alt+K: solo test, guard the host's own next death the same way
 local function script_manager_holder()
     local cands = {}
@@ -1053,6 +1054,12 @@ local function guard_guest(pc, pawn)
         .. " cleared=" .. tostring(ok) .. " now=" .. (valid(now) and oname(now) or "nil"))
     if valid(now) then log("GUARD could not clear ScriptManagerInstance; host will be swapped"); return end
     guard_busy = true
+    -- The SCM froze the host (SetIgnoreMoveInput) when the OnDeath fired; lift it now, not after the
+    -- guard window (guest run, 0.18.1: host frozen until the guest respawned). Again at restore.
+    if pc ~= nil and is_local(pc) ~= "true" then
+        local host = guard_cache.me or local_pc()
+        if host then try("GUARD unfreeze", function() host:ResetIgnoreMoveInput() end) end
+    end
     ExecuteWithDelay(GUARD_MS, function()
         ExecuteInGameThread(function()
             guard_busy = false
@@ -1075,7 +1082,6 @@ local function guard_guest(pc, pawn)
 end
 -- 0.18.1: FindAllOf scans every object; 10 times a second made the game lag (0.18.0 solo test).
 -- Find the game mode and controllers every 2 s; the fast loop only reads their properties.
-local guard_cache = { gm = nil, remotes = {}, me = nil }
 LoopAsync(2000, function()
     ExecuteInGameThread(function()
         pcall(function()
