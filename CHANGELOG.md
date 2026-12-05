@@ -1,5 +1,75 @@
 # Changelog
 
+## Experiment 013 — turf-war defence (2026-12-05)
+
+- RockayBridge 0.18.3: the guard and pawn watch keep object paths, not objects, and look them up on
+  each check (013 guest run 2 crashed on a destroyed cached controller at mission start).
+  [013](docs/experiments/013-turf-defence.md)
+- RockayBridge 0.18.4: in turf wars, clears a player's script invulnerability once it has held over
+  5 s (`SCM_WRZ_Attack` leaves the first of two players spawning within 2 s invulnerable).
+- RockayBridge 0.18.5: logs each player's invulnerability values (`INVULN_STATE`); Ctrl+Alt+V clears
+  script and code invulnerability on every player (0.18.4 never saw the flag).
+- RockayBridge 0.18.6: the turf-war watchdog reads the `ScriptInvulnerable` property
+  (`IsScriptInvulnerable()` can't be called from Lua) and clears it after 5 s; Ctrl+Alt+V stays as a
+  manual fallback.
+- RockayBridge 0.18.7: when the game clears one player's spawn invulnerability, the bridge clears the
+  other players from the same spawn window right away; the 5 s limit is only a fallback.
+- RockayBridge 0.18.8: a guest respawned by the bridge gets the weapons of the soldier they took over
+  (`GetPlayerLoadoutFromAICharacter` before the swap, `OverridePlayerInventory` after), like the host.
+- RockayBridge 0.18.9: Ctrl+Alt+L probes how to read an allied soldier's weapons from Lua (0.18.8's
+  call failed every time) and tries to give them to the host.
+
+## Experiment 012 — guest respawn in turf wars (2026-12-05)
+
+- RockayBridge 0.17.0: traces the turf-war swap path (`SWAP_TRACE`), Ctrl+Alt+G swaps dead guests
+  into a soldier from the host, Ctrl+Alt+J lists pawns. [012](docs/experiments/012-guest-respawn.md)
+- RockayBridge 0.17.1: no hooks on blueprint-only events (0.17.0 crashed on death); the guest-swap
+  fallback uses the player's `HeistersBackup` soldiers.
+- RockayBridge 0.17.2: still crashed on death; only the game mode and swapper are traced now.
+- RockayBridge 0.17.3: crashed again with no trace line; swap tracing is off to test without hooks.
+- RockayBridge 0.17.4: no crash without hooks; a hook-free pawn watch (`PAWN_WATCH`) replaces the trace.
+- RockayBridge 0.18.0: guest guard. When a guest's pawn dies, the bridge clears the level's `ScriptManagerInstance` for 1.8 s so the turf war's script manager can't swap the host, then restores it, undoes the host's input freeze and swaps the guest. Ctrl+Alt+K arms the same guard for the host's next death (solo test). Dead state now read from `ObjectStatus.R_IsDead`.
+- RockayBridge 0.18.1: the guard and the pawn watch find the game mode and controllers every 2 s instead of scanning all objects up to 11 times a second (0.18.0 lagged); guard check every 200 ms.
+- RockayBridge 0.18.2: the guard lifts the host's input freeze right after a guest's death instead of after the 1.8 s window.
+
+## Experiment 011 — bridged turf wars are playable (2026-12-03)
+
+- RockayBridge 0.16.0: Ctrl+Alt+H opens the multiplayer menu with `?listen`, as Play does.
+  Before, guests could see the invite but timed out joining any Ctrl+Alt+H lobby. Press Play once
+  after starting the game, or the lobby has no join code.
+- RockayBridge 0.15.0: turf wars need only Ctrl+Alt+H on the soldier screen. The capture, the
+  lobby with the campaign mission ID and the level-load patch moved here from RockayStoryProbe.
+  0.15.1 also sends the mission's backdrop, tile environment and lighting, as the campaign does.
+  0.15.2: reading them fails from Lua; logs the tile's backdrop instead. Round 10 passed with the
+  bridge alone (19 vs 12, $28,100 charged, 13 survivors busy).
+  0.15.3: the map follows the campaign's mission ID already (round 11, canal map); the map reads
+  are removed.
+- RockayBridge 0.14.0 / RockayStoryProbe 0.4.0: before the apply, the bridge sets the turf war's
+  soldier count from F11 and calls `PayMoneyForTurfWar`, so a bridged turf war charges the sending
+  cost and keeps the sent soldiers busy until the next day, like a campaign one.
+- RockayStoryProbe 0.3.0 (issue #8): for a turf war opened with F11, the probe writes the enemy
+  and ally gang and tiers, district, difficulty, heat and respect into the live transfer
+  handler's `Meta2FPSData` field by field when the mission's game state is created. Enemies,
+  allies and the captain spawn; the win returns to the campaign and the tile goes to Baker.
+  Ctrl+Alt+F5 switches the patch variant, Ctrl+Alt+F12 patches by hand.
+  RockayStoryProbe 0.3.1–0.3.9: the gang and tiers come from the campaign job manager, your
+  soldiers from the soldier screen's slider and the enemy army from the same screen; a bridged
+  turf war now plays with the screen's numbers. Cost and busy soldiers are not applied yet.
+  [011](docs/experiments/011-turf-start-data.md)
+
+## Experiment 010 — turf wars: apply works, fight stays empty (2026-12-03)
+
+- RockayBridge 0.13.0 (issue #8): after the return the bridge also finds turf wars
+  (`TurfWarsOnMap`) and picks the one on the wanted tile. A turf war won from a quickplay lobby
+  hands the tile to Baker.
+- RockayStoryProbe 0.1.9–0.2.2: F7 records the job's tile and F11 passes it on; F11 also sends the
+  warzone numbers (`MetaData.SmallHit.WZA/WZD.*`). The level still spawns no enemies or allies.
+  A native hook on the static `SetMetaData` (0.2.0) hung the game and is gone.
+- RockayStoryProbe 0.2.4: Ctrl+Alt+F8 dumps the mission's Meta2FPS struct. A bridged turf war
+  starts as quickplay (`StartupSource` 2, tiers unset), which most likely skips the warzone
+  setup; writing the struct back from Lua wipes it. Turf wars stay solo for the MVP.
+  [010](docs/experiments/010-turf-wars.md)
+
 ## Experiment 009 — full guest mirror: PASS (2026-12-03)
 
 - RockayLiveSync 0.4.2 (issue #2). Ctrl+Shift+F12 mirrors a swapped career in place: cash,
