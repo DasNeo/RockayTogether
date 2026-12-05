@@ -7,6 +7,7 @@
 - RockayBridge 0.17.1: no hooks on blueprint-only events (0.17.0 crashed on death); the guest-swap
   fallback uses the player's `HeistersBackup` soldiers.
 - RockayBridge 0.17.2: still crashed on death; only the game mode and swapper are traced now.
+- RockayBridge 0.17.3: crashed again with no trace line; swap tracing is off to test without hooks.
 
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 

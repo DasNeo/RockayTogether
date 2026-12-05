@@ -64,3 +64,9 @@ No C++ needed unless the swap is called for the guest and still doesn't take.
 `HandleSpectating`, and the controller's `Server_PossessSpectatedBot` (RPC) and
 `TryPossessSpectatedBot`. 0.17.2 keeps only the host-side game mode and swapper hooks. If it still
 crashes, the next run goes without any swap hooks (0.16.0 had none and no crash on death).
+
+### Run 3, solo (0.17.2): crash, no trace line
+
+Crash on death with only the game mode and swapper hooked, and no `SWAP_TRACE` line at all. All three
+crashes were on the harbour turf war (Tile 24, `_H1S_`); guest run 2, where the host died without a
+crash, was the canal one (Tile 6). 0.17.3 runs without any swap hooks to tell the two apart.

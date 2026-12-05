@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.17.2-mvp"
+local VERSION = "0.17.3-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1004,7 +1004,12 @@ local hooks = {
     { path = PREP .. ":Construct", cb = on_prep },
     { path = MENU_BASE .. ":OnContinueFromDebriefScreen", cb = on_debrief_continue },
 }
-for _, p in ipairs(SWAP_TRACE_PATHS) do hooks[#hooks + 1] = { path = p, cb = swap_trace } end
+-- 0.17.3: off. 0.17.2 crashed on death with only these hooks and no trace line; this run shows
+-- whether the crash needs the hooks at all.
+local SWAP_TRACE_ON = false
+if SWAP_TRACE_ON then
+    for _, p in ipairs(SWAP_TRACE_PATHS) do hooks[#hooks + 1] = { path = p, cb = swap_trace } end
+end
 local function refresh_hooks()
     for _, h in ipairs(hooks) do
         local fn = StaticFindObject(h.path)
