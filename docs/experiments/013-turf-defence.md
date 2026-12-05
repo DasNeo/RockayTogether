@@ -75,9 +75,18 @@ Open questions (not blocking):
   the host didn't freeze or take damage (`GUARD guest died` → `restored` → `after swap` with a new
   pawn). Won (`result=2`, two humans); apply set 10 soldiers, `TURF_PAY job_type=1`, cash
   172,960 → 155,760 (−17,200). This also closes the 0.18.2 freeze check from 012.
+- But the host took no damage after the guest died (maintainer). FModel: `SCM_WRZ_Attack`'s
+  `PlayerSpawned` sets its single `PlayerRef` to the new player, calls
+  `ScriptingCommandSetInvunurable(PlayerRef, true)`, waits 2 s (a Delay node that a second spawn
+  doesn't restart) and then sets `PlayerRef` back to vulnerable. When two players spawn within 2 s
+  (mission start with a guest, or a respawn), only the last one is cleared; the other stays
+  invulnerable. It's not certain when the host became invulnerable (from the start or at the guest's
+  respawn). RockayBridge 0.18.4: in turf wars the pawn watch logs `INVULN on` when a player's
+  `ObjectStatus:IsScriptInvulnerable()` is true and clears it with `ServerSetScriptInvulnerable(false)`
+  once it has held over 5 s (`INVULN cleared`). Needs a guest run.
 
 ## Next step
 
-Done: defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
+Guest attack run on 0.18.4: check the host takes damage again and look for `INVULN` in the log. Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
 pink arms (baseline against the vanilla game), slight lag, whether the bridge's turf-war charge matches
 vanilla, and the 185 unmapped jobs.
