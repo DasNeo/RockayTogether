@@ -1,5 +1,10 @@
 # Changelog
 
+## Experiment 012 — guest respawn in turf wars (2026-12-05)
+
+- RockayBridge 0.17.0: traces the turf-war swap path (`SWAP_TRACE`), Ctrl+Alt+G swaps dead guests
+  into a soldier from the host, Ctrl+Alt+J lists pawns. [012](docs/experiments/012-guest-respawn.md)
+
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 
 - RockayBridge 0.16.0: Ctrl+Alt+H opens the multiplayer menu with `?listen`, as Play does.

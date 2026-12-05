@@ -2,8 +2,9 @@
 -- to the campaign when the debrief's Continue is pressed (0.11.0, B1) and apply the result there
 -- as soon as the map is up (B2); the apply-on-preparation path stays as a fallback.
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
+-- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.16.0-mvp"
+local VERSION = "0.17.0-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -854,6 +855,152 @@ local function apply_on_load()
 end
 
 -- lazy BP hooks (BP classes load with their map; native hooks hang this game) ----------
+-- Experiment 012: turf-war respawn (swap into a soldier) for guests ----------------------------
+-- Trace: hook the swap path and log who it runs for. Ctrl+Alt+G on the host swaps dead remote
+-- players into a soldier; Ctrl+Alt+J lists pawns and controllers.
+local function oname(o)
+    if o == nil then return "nil" end
+    local ok, n = pcall(function() return o:GetFName():ToString() end)
+    return ok and n or "?"
+end
+local function unwrap(p)
+    if p == nil then return nil end
+    local ok, v = pcall(function() return p:get() end)
+    if ok then return v end
+    return p
+end
+local function is_local(pc)
+    local ok, v = pcall(function() return pc:IsLocalController() end)
+    return ok and tostring(v) or "?"
+end
+local function ctrl_info(c)
+    if not valid(c) then return "ctrl=nil" end
+    local pawn = nil
+    pcall(function() pawn = c.Pawn end)
+    return "ctrl=" .. oname(c) .. " local=" .. is_local(c) .. " pawn=" .. (valid(pawn) and oname(pawn) or "nil")
+end
+local trace_last = {}
+local function swap_trace(ctx, name, a, b)
+    local s = unwrap(ctx)
+    -- Some of these may run every frame while spectating: one line per function and object per 2 s.
+    local key = tostring(name) .. "|" .. oname(s)
+    local now = os.clock()
+    if trace_last[key] and now - trace_last[key] < 2 then return end
+    trace_last[key] = now
+    local parts = { "SWAP_TRACE " .. tostring(name), "on=" .. oname(s) }
+    for i, p in ipairs({ a, b }) do
+        local v = unwrap(p)
+        if type(v) == "userdata" and v.IsA ~= nil and valid(v) then
+            local ok, isc = pcall(function() return v:IsA(StaticFindObject("/Script/Engine.Controller")) end)
+            parts[#parts + 1] = "arg" .. i .. "=" .. ((ok and isc) and ctrl_info(v) or oname(v))
+        elseif v ~= nil then
+            parts[#parts + 1] = "arg" .. i .. "=" .. tostring(v)
+        end
+    end
+    -- For character functions, say whose character it is.
+    pcall(function()
+        if s:IsA(StaticFindObject("/Script/Engine.Pawn")) then
+            parts[#parts + 1] = "owner(" .. ctrl_info(s.Controller) .. ")"
+        elseif s:IsA(StaticFindObject("/Script/Engine.Controller")) then
+            parts[#parts + 1] = "self(" .. ctrl_info(s) .. ")"
+        end
+    end)
+    log(table.concat(parts, " "))
+end
+local SWAP_TRACE_PATHS = {
+    "/Script/Payback.PaybackGameModeBase:SwapToNextPlayer",
+    "/Script/Payback.PaybackGameModeBase:SwapPlayerFromDeadPlayer",
+    "/Script/Payback.PaybackGameModeBase:SwitchToPlayerSpectating",
+    "/Script/Payback.PaybackGameModeBase:SpectateNextPlayer",
+    "/Script/Payback.PaybackGameModeBase:SwapHeisters",
+    "/Script/Payback.PaybackPlayerSwapper:ForceSwapToPawn",
+    "/Script/BF_FrameworkGame.IGS_ScriptManagerBase:OnWarzonePlayerSwapRequested",
+    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:SwitchToDeathCamera",
+    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:NotifyDeathCameraEnded",
+    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:Server_HandleSpectating",
+    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:HandleSpectating",
+    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:SwapPlayerForBotWhileDead",
+    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:SwapPlayerWithBotController",
+    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:SwapPlayer",
+    "/Script/BF_FrameworkGame.IGS_PlayerControllerRoot:Server_PossessSpectatedBot",
+    "/Script/BF_FrameworkGame.IGS_PlayerControllerRoot:TryPossessSpectatedBot",
+}
+
+local function game_mode()
+    for _, gm in ipairs(FindAllOf("PaybackGameModeBase") or {}) do
+        if live(gm) then return gm end
+    end
+    return nil
+end
+local function remote_players()
+    local out = {}
+    for _, pc in ipairs(FindAllOf("PlayerController") or {}) do
+        if live(pc) and is_local(pc) == "false" then out[#out + 1] = pc end
+    end
+    return out
+end
+local function pawn_dead(p)
+    if not valid(p) then return true end
+    local dead = false
+    pcall(function() dead = p:IsDead() end)
+    return dead == true
+end
+
+-- Ctrl+Alt+J: pawns and controllers, to learn what a soldier is.
+local function swap_dump()
+    local gm = game_mode()
+    log("SWAP_DUMP gamemode=" .. oname(gm) .. " swapper=" .. (gm and oname(gm.m_PlayerSwapper) or "nil"))
+    for _, pc in ipairs(FindAllOf("Controller") or {}) do
+        if live(pc) then
+            local pawn = nil
+            pcall(function() pawn = pc.Pawn end)
+            log("SWAP_DUMP controller=" .. oname(pc) .. " class=" .. class_name(pc:GetClass()) .. " local=" .. is_local(pc)
+                .. " pawn=" .. (valid(pawn) and (oname(pawn) .. " class=" .. class_name(pawn:GetClass()) .. " dead=" .. tostring(pawn_dead(pawn))) or "nil"))
+        end
+    end
+end
+
+-- Ctrl+Alt+G: swap every remote player without a living pawn, the way the host's own swap goes.
+local function swap_guests()
+    local gm = game_mode()
+    if not gm then log("SWAP_GUEST no game mode (host only, in a mission)"); return end
+    local any = false
+    for _, pc in ipairs(remote_players()) do
+        local pawn = nil
+        pcall(function() pawn = pc.Pawn end)
+        log("SWAP_GUEST before " .. ctrl_info(pc) .. " dead=" .. tostring(pawn_dead(pawn)))
+        any = true
+        try("SWAP_GUEST SwapToNextPlayer", function() gm:SwapToNextPlayer(pc) end)
+        ExecuteWithDelay(2000, function()
+            ExecuteInGameThread(function()
+                local now = nil
+                pcall(function() now = pc.Pawn end)
+                log("SWAP_GUEST after SwapToNextPlayer " .. ctrl_info(pc))
+                if valid(now) and now ~= pawn and not pawn_dead(now) then return end
+                -- Fallback: put the guest into a living AI soldier's pawn.
+                local target = nil
+                for _, c in ipairs(FindAllOf("AIController") or {}) do
+                    local p = nil
+                    pcall(function() p = c.Pawn end)
+                    if live(c) and valid(p) and not pawn_dead(p) then
+                        local cls = class_name(p:GetClass()) or ""
+                        if cls:find("Soldier") or cls:find("Ally") or cls:find("Friend") or cls:find("Heister") then
+                            target = p; break
+                        end
+                    end
+                end
+                if not target then log("SWAP_GUEST no soldier pawn found (Ctrl+Alt+J lists them)"); return end
+                log("SWAP_GUEST ForceSwapToPawn -> " .. oname(target) .. " class=" .. class_name(target:GetClass()))
+                try("SWAP_GUEST ForceSwapToPawn", function() gm.m_PlayerSwapper:ForceSwapToPawn(pc, target) end)
+                ExecuteWithDelay(2000, function()
+                    ExecuteInGameThread(function() log("SWAP_GUEST after ForceSwapToPawn " .. ctrl_info(pc)) end)
+                end)
+            end)
+        end)
+    end
+    if not any then log("SWAP_GUEST no remote players") end
+end
+
 local hooks = {
     { path = QP_STATE .. ":PrepareDebriefData", cb = on_debrief },
     { path = QP_STATE .. ":ProcessMissionResults", cb = on_debrief },
@@ -861,6 +1008,7 @@ local hooks = {
     { path = PREP .. ":Construct", cb = on_prep },
     { path = MENU_BASE .. ":OnContinueFromDebriefScreen", cb = on_debrief_continue },
 }
+for _, p in ipairs(SWAP_TRACE_PATHS) do hooks[#hooks + 1] = { path = p, cb = swap_trace } end
 local function refresh_hooks()
     for _, h in ipairs(hooks) do
         local fn = StaticFindObject(h.path)
@@ -871,7 +1019,7 @@ local function refresh_hooks()
         if addr ~= nil and h.addr == nil then
             local ok = pcall(function()
                 local name = h.path:match(":(.+)$")
-                RegisterHook(h.path, function(ctx) h.cb(ctx, name) end)
+                RegisterHook(h.path, function(ctx, a, b) h.cb(ctx, name, a, b) end)
             end)
             if ok then h.addr = addr; log("HOOKED " .. h.path:match("([%w_]+:[%w_]+)$")) end
         end
@@ -995,6 +1143,8 @@ if Key.C ~= nil then
     end)
 end
 
+RegisterKeyBind(Key.G, mods, function() ExecuteInGameThread(function() try("SWAP_GUEST", swap_guests) end) end)
+RegisterKeyBind(Key.J, mods, function() ExecuteInGameThread(function() try("SWAP_DUMP", swap_dump) end) end)
 RegisterKeyBind(Key.F5, mods, function() ExecuteInGameThread(function() try("F5", state) end) end)
 RegisterKeyBind(Key.F6, mods, function() ExecuteInGameThread(function() try("F6", function() apply(true) end) end) end)
 log("BOOT jobmap entries=" .. (function() local n = 0; for _ in pairs(JOBMAP) do n = n + 1 end; return n end)())
