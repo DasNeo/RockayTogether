@@ -174,9 +174,15 @@ crash. The game was very laggy: the 100 ms guard loop ran two `FindAllOf` scans 
 caches the game mode and controllers every 2 s and checks every 200 ms (the game's swap comes 1 s
 after the death, so there's still margin); the pawn watch uses the same cache.
 
+### Solo test (0.18.1)
+
+Respawn worked again (bridge swap ~2 s after death), arms still pink. FPS looked fine (Steam counter)
+but the game still felt a bit laggy: no frame-rate drop, so more likely short hitches, for example
+the 2 s object scan or the older 250 ms loop's file reads. Not chased further for now.
+
 ## Next step
 
-Check that 0.18.1 no longer lags (solo, same test), then the guest run (2). If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
+Guest run (2) on the restored pre-012 save. If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
 
 Earlier options, cheapest first:
 
