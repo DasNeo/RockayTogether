@@ -107,6 +107,6 @@ Open questions (not blocking):
 
 ## Next step
 
-Spawn invulnerability fixed in 0.18.7. Decide whether to drop the 5 s fallback (it overrode the script's end-of-mission protection). Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
+Spawn invulnerability fixed in 0.18.7. The 5 s fallback stays (maintainer's call: no performance cost; revisit if an end-of-mission problem shows up). Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
 pink arms (baseline against the vanilla game), slight lag, whether the bridge's turf-war charge matches
 vanilla, and the 185 unmapped jobs.
