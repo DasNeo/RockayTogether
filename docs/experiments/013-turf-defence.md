@@ -104,6 +104,12 @@ Open questions (not blocking):
 - Loadout on respawn: the guest keeps their own loadout (swapped by the bridge through
   `SwapToNextPlayer`), while the host, swapped by the game, takes the ally's weapons. Both go through
   `OnWarzonePlayerSwapRequested` → `ForceSwapToPawn`; why they differ is not checked. Noted for #8.
+- Goal (maintainer): whoever dies takes an ally's loadout. 0.18.8: before the bridge swaps a dead
+  guest it reads every living allied soldier's weapons (`IGS_PaybackGameplayStatics.
+  GetPlayerLoadoutFromAICharacter`, out params passed as tables, logged as `LOADOUT read`); 1.5 s after
+  the swap it gives the guest the loadout of the soldier that disappeared (else a random ally's) with
+  `OverridePlayerInventory` and logs the guest's weapons before and 2 s after (`LOADOUT guest`).
+  Needs a guest run.
 
 ## Next step
 

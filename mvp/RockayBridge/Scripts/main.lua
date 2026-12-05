@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.7-mvp"
+local VERSION = "0.18.8-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1072,6 +1072,95 @@ local function guard_arm_self()
     log("GUARD armed for the host's next death; holder=" .. oname(holder) .. " sm=" .. oname(sm)
         .. " (die once: the host should be swapped ~2 s after death, by the bridge, not the game)")
 end
+-- 0.18.8: a guest swapped by the bridge kept their own weapons; the host, swapped by the game, gets
+-- the soldier's. Goal: whoever dies takes an ally's loadout. Record the allied soldiers' weapons just
+-- before the swap (the taken soldier is destroyed by it), then give them to the guest's new pawn.
+local STATICS = "/Script/Payback.Default__IGS_PaybackGameplayStatics"
+local function first_value(t)
+    if type(t) ~= "table" then return t end
+    for _, v in pairs(t) do return v end
+    return nil
+end
+local function dump_table(t)
+    if type(t) ~= "table" then return tostring(t) end
+    local parts = {}
+    for k, v in pairs(t) do parts[#parts + 1] = tostring(k) .. "=" .. oname(v) end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+local function ally_pawns()
+    local out = {}
+    for _, c in ipairs(FindAllOf("BP_HeistersBackup_Controller_C") or {}) do
+        local p = nil
+        if live(c) then pcall(function() p = c.Pawn end) end
+        if valid(p) and not pawn_dead(p) then out[#out + 1] = p end
+    end
+    return out
+end
+local loadout_logged = false
+local function ai_loadout(ai)
+    local lib = StaticFindObject(STATICS)
+    if not valid(lib) then log("LOADOUT no " .. STATICS); return nil end
+    local pr, se, me, eq = {}, {}, {}, {}
+    local ok, err = pcall(function() lib:GetPlayerLoadoutFromAICharacter(ai, ai, pr, se, me, eq) end)
+    local l = { primary = first_value(pr), secondary = first_value(se), melee = first_value(me), equipment = first_value(eq) }
+    if not loadout_logged or not ok then
+        loadout_logged = true
+        log("LOADOUT read " .. oname(ai) .. " ok=" .. tostring(ok) .. (ok and "" or " err=" .. tostring(err))
+            .. " primary=" .. dump_table(pr) .. " secondary=" .. dump_table(se) .. " melee=" .. dump_table(me)
+            .. " equipment=" .. dump_table(eq))
+    end
+    if not ok then return nil end
+    return l
+end
+local function ally_loadouts()
+    local snap = {}
+    for _, ai in ipairs(ally_pawns()) do
+        local l = ai_loadout(ai)
+        if l and l.primary ~= nil then snap[#snap + 1] = { path = opath(ai), name = oname(ai), loadout = l } end
+    end
+    return snap
+end
+local function pawn_weapons(pawn)
+    local l = nil
+    pcall(function() l = pawn.PlayerMetaTransferComponent:InventoryToLoadout() end)
+    if l == nil then return "?" end
+    local function field(fn)
+        local ok, v = pcall(fn)
+        return ok and oname(v) or "err"
+    end
+    return "primary=" .. field(function() return l.PrimaryWeapon end)
+        .. " secondary=" .. field(function() return l.SecondaryWeapon end)
+        .. " melee=" .. field(function() return l.MeleeWeapon end)
+end
+local function give_ally_loadout(pc_path, snap)
+    local pc = resolve(pc_path)
+    local pawn = nil
+    if pc then pcall(function() pawn = pc.Pawn end) end
+    if not valid(pawn) then log("LOADOUT no guest pawn"); return end
+    if #snap == 0 then log("LOADOUT no allied soldier loadout recorded"); return end
+    -- The soldier the guest took over no longer exists; use its loadout, else any ally's.
+    local pick = nil
+    for _, e in ipairs(snap) do
+        if resolve(e.path) == nil then pick = e; break end
+    end
+    pick = pick or snap[math.random(#snap)]
+    local l = pick.loadout
+    log("LOADOUT guest " .. oname(pawn) .. " before " .. pawn_weapons(pawn) .. "; giving " .. pick.name
+        .. "'s primary=" .. oname(l.primary) .. " secondary=" .. oname(l.secondary) .. " melee=" .. oname(l.melee)
+        .. " equipment=" .. oname(l.equipment))
+    local lib = StaticFindObject(STATICS)
+    try("LOADOUT give", function()
+        lib:OverridePlayerInventory(pawn, l.primary, l.secondary, l.melee, l.equipment, {}, false, 0, false)
+    end)
+    ExecuteWithDelay(2000, function()
+        ExecuteInGameThread(function()
+            local c = resolve(pc_path)
+            local p2 = nil
+            if c then pcall(function() p2 = c.Pawn end) end
+            if valid(p2) then log("LOADOUT guest after " .. oname(p2) .. " " .. pawn_weapons(p2)) end
+        end)
+    end)
+end
 local function guard_guest(pc, pawn)
     local holder, sm = script_manager_holder()
     if not holder then log("GUARD no ScriptManagerInstance holder; host will be swapped"); return end
@@ -1102,11 +1191,14 @@ local function guard_guest(pc, pawn)
             local gm = game_mode()
             pc = resolve(pc_path)
             if gm and pc and valid(back) then
+                local snap = {}
+                if is_local(pc) ~= "true" then try("LOADOUT snapshot", function() snap = ally_loadouts() end) end
                 try("GUARD SwapToNextPlayer", function() gm:SwapToNextPlayer(pc) end)
                 ExecuteWithDelay(1500, function()
                     ExecuteInGameThread(function()
                         local c = resolve(pc_path)
                         if c then log("GUARD after swap " .. ctrl_info(c)) end
+                        if c and is_local(c) ~= "true" then try("LOADOUT", function() give_ally_loadout(pc_path, snap) end) end
                     end)
                 end)
             end

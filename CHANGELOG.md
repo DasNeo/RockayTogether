@@ -14,6 +14,8 @@
   manual fallback.
 - RockayBridge 0.18.7: when the game clears one player's spawn invulnerability, the bridge clears the
   other players from the same spawn window right away; the 5 s limit is only a fallback.
+- RockayBridge 0.18.8: a guest respawned by the bridge gets the weapons of the soldier they took over
+  (`GetPlayerLoadoutFromAICharacter` before the swap, `OverridePlayerInventory` after), like the host.
 
 ## Experiment 012 — guest respawn in turf wars (2026-12-05)
 
