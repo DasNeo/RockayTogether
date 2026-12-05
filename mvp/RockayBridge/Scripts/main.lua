@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.4-mvp"
+local VERSION = "0.18.5-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1308,8 +1308,57 @@ local function script_invulnerable(pawn)
     pcall(function() v = pawn.ObjectStatus:IsScriptInvulnerable() end)
     return v
 end
+-- 0.18.5: 0.18.4 never logged INVULN although the host was invulnerable from the start (guest run).
+-- Log every invulnerability value we can read when it changes; Ctrl+Alt+V clears them all.
+local function rd(fn)
+    local ok, v = pcall(fn)
+    if not ok then return "err" end
+    return tostring(v)
+end
+local function invuln_state(pawn)
+    local os_ = nil
+    pcall(function() os_ = pawn.ObjectStatus end)
+    return "status=" .. (valid(os_) and oname(os_) or "nil")
+        .. " IsScript=" .. rd(function() return os_:IsScriptInvulnerable() end)
+        .. " IsCode=" .. rd(function() return os_:IsCodeInvulnerable() end)
+        .. " IsInv=" .. rd(function() return os_:IsInvulnerable() end)
+        .. " Script=" .. rd(function() return os_.ScriptInvulnerable end)
+        .. " Code=" .. rd(function() return os_.CodeInvulnerable end)
+        .. " Region=" .. rd(function() return os_.RegionInvulnerable end)
+        .. " bIsInv=" .. rd(function() return os_.bIsInvulnerable end)
+        .. " InvDown=" .. rd(function() return os_.InvulnerableInDownstate end)
+        .. " CanBeDamaged=" .. rd(function() return pawn.bCanBeDamaged end)
+end
+local inv_seen = {}
+local function invuln_diag(pc, pawn)
+    local key = oname(pawn)
+    local st = invuln_state(pawn)
+    if inv_seen[key] ~= st then
+        inv_seen[key] = st
+        log("INVULN_STATE ctrl=" .. oname(pc) .. " local=" .. is_local(pc) .. " pawn=" .. key .. " " .. st)
+    end
+end
+local function invuln_clear_all()
+    local pcs = {}
+    for _, pc in ipairs(FindAllOf("PlayerController") or {}) do
+        if live(pc) then pcs[#pcs + 1] = pc end
+    end
+    for _, pc in ipairs(pcs) do
+        local pawn = nil
+        pcall(function() pawn = pc.Pawn end)
+        if valid(pawn) then
+            log("INVULN_CLEAR before " .. oname(pawn) .. " " .. invuln_state(pawn))
+            local os_ = pawn.ObjectStatus
+            try("INVULN_CLEAR script", function() os_:ServerSetScriptInvulnerable(false) end)
+            try("INVULN_CLEAR code", function() os_:ServerSetCodeInvulnerable(false) end)
+            try("INVULN_CLEAR damage", function() pawn:SetCanBeDamaged(true) end)
+            log("INVULN_CLEAR after " .. oname(pawn) .. " " .. invuln_state(pawn))
+        end
+    end
+end
 local function check_invulnerable(pc, pawn)
     local key = oname(pawn)
+    invuln_diag(pc, pawn)
     if script_invulnerable(pawn) ~= true then inv_since[key] = nil; return end
     local now = os.time()
     if not inv_since[key] then
@@ -1337,7 +1386,9 @@ LoopAsync(1000, function()
                 if valid(pc) then
                     local pawn = nil
                     pcall(function() pawn = pc.Pawn end)
-                    if turf and valid(pawn) and not pawn_dead(pawn) then check_invulnerable(pc, pawn) end
+                    if valid(pawn) and not pawn_dead(pawn) then
+                        if turf then check_invulnerable(pc, pawn) else invuln_diag(pc, pawn) end
+                    end
                     local cls = valid(pawn) and (class_name(pawn:GetClass()) or "?") or "nil"
                     local state = (valid(pawn) and oname(pawn) or "nil") .. " class=" .. cls .. " dead=" .. tostring(pawn_dead(pawn))
                     local key = oname(pc)
@@ -1369,6 +1420,7 @@ if Key.C ~= nil then
 end
 
 RegisterKeyBind(Key.G, mods, function() ExecuteInGameThread(function() try("SWAP_GUEST", swap_guests) end) end)
+RegisterKeyBind(Key.V, mods, function() ExecuteInGameThread(function() try("INVULN_CLEAR", invuln_clear_all) end) end)
 RegisterKeyBind(Key.K, mods, function() ExecuteInGameThread(function() try("GUARD", guard_arm_self) end) end)
 RegisterKeyBind(Key.J, mods, function() ExecuteInGameThread(function() try("SWAP_DUMP", swap_dump) end) end)
 RegisterKeyBind(Key.F5, mods, function() ExecuteInGameThread(function() try("F5", state) end) end)
