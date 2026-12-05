@@ -41,4 +41,27 @@ Look at the log for `TURF_CAPTURE` / `HOST_ABORT`, `TURF_PATCH`, `TURF_META ...W
 
 ## Results
 
-(pending)
+**Solo run (RockayBridge 0.18.2, day 2, rival attack on Tile5 / CAN): passed.**
+
+- The defence opens the same soldier screen as an attack. Ctrl+Alt+H there worked:
+  `TURF_CAPTURE tile=MetaMenu.CityMap.Tile5 soldiers=12 enemies=25`, wanted
+  `BP_generic_TerritoryRivalDefense_Prototype_CAN_MissionID_C` (`BP_WarzoneDefenseMissionObject_C`,
+  `Mission.SmallHit.WarzoneDefense.Prototype`). The lobby took the campaign defence ID.
+- At level load the bridge patched the start data (canal, `HubVariant=3`) and wrote
+  `MetaData.SmallHit.WZD.Heisters.Amount=12`, `Enemy.Amount=25`, `Enemy.SpawnAmount=8`,
+  `Heisters.SpawnAmount=6`. Soldiers and enemies spawned.
+- In the lobby you play the heister picked in the lobby, not Touchdown. Dying downs you and allies can
+  revive you, so the vanilla "die and lose" doesn't apply here.
+- Won in 53 s (`QP_RESULT result=2 payout=0`). Back on the map the apply ran: `TURF_SOLDIERS set=12`,
+  `TURF_PAY job_type=7 ok=true`, cash 179,030 → 173,940 (−5,090). The tile stays Baker's.
+
+Open questions (not blocking):
+
+- `PayMoneyForTurfWar` on a defence: −5,090 was charged. Vanilla may charge the same for sending
+  soldiers to a defence; check against a vanilla defence some time.
+- Soldiers are set to the 12 sent; whether vanilla returns survivors differently is not checked.
+
+## Next step
+
+Co-op defence at the next guest session, together with the 0.18.2 host-freeze check: the defence script
+kills the local player when anyone is downed, so a downed guest might kill the host.
