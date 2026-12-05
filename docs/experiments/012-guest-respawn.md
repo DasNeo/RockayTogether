@@ -139,9 +139,38 @@ parent `SCM_WRZ_Base`); the hub level picks it per scenario. What it does:
 The SCM is written for one local player. Nothing in it can be changed from data; the fix has to stop
 those two bound handlers from firing for the guest's pawn and do the guest's swap ourselves.
 
+## RockayBridge 0.18.0: guest guard
+
+UE4SS-CB 3.0.1 has no Lua API for multicast delegates (only internal C++ wrappers), so option 1 below
+can't unbind the SCM directly. Another lever, no hooks: `SwapToNextPlayer` only acts when
+`UIGS_BadFlyGameplayStatics::GetScriptManager` finds a script manager, and that reads the persistent
+level's level script actor property `ScriptManagerInstance` (reflected, so Lua can set it).
+
+- A 100 ms loop on the host watches remote players' pawns. Dead now comes from
+  `ObjectStatus.R_IsDead` (replicated; `IsDead()` wasn't callable).
+- When a guest's pawn dies: clear `ScriptManagerInstance` (log `GUARD guest died ... cleared=`), so the
+  SCM's `SwapToNextPlayer(host)` 1 s later finds no script manager and does nothing.
+- After 1.8 s: restore it (`GUARD restored=`), `ResetIgnoreMoveInput` on the host, then
+  `SwapToNextPlayer(guest)` (`GUARD after swap ...`).
+- **Ctrl+Alt+K** (solo test): arms the same guard for the host's own next death. If it works, the host is
+  swapped about 2 s after dying by the bridge instead of 1 s by the game, and only one soldier is used.
+
+Risks: anything else that asks for the script manager during those 1.8 s gets none (an enemy killed in
+that window might not count); if the host also dies in the window, the host isn't swapped.
+
+### Test
+
+1. Solo, harbour or canal turf war started with Ctrl+Alt+H as before: Ctrl+Alt+K, then die once.
+   Pass: `GUARD guest died ... cleared=true now=nil`, the host is swapped about 2 s after death, the
+   soldier counter drops by one, no crash.
+2. Guest run: the guest dies (twice if possible). Pass: the host is not moved, the guest gets a
+   soldier, the counter drops by one per death, no defeat while soldiers remain.
+
 ## Next step
 
-Options, cheapest first:
+Run the solo test (1). If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
+
+Earlier options, cheapest first:
 
 1. **Lua, unbind for the guest.** When the guest's pawn spawns (the pawn watch sees it), remove the
    SCM's two bindings from that pawn's `ObjectStatus.OnDeath` / `OnHealthStateChanged`, then on the

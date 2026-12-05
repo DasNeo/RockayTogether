@@ -9,6 +9,7 @@
 - RockayBridge 0.17.2: still crashed on death; only the game mode and swapper are traced now.
 - RockayBridge 0.17.3: crashed again with no trace line; swap tracing is off to test without hooks.
 - RockayBridge 0.17.4: no crash without hooks; a hook-free pawn watch (`PAWN_WATCH`) replaces the trace.
+- RockayBridge 0.18.0: guest guard. When a guest's pawn dies, the bridge clears the level's `ScriptManagerInstance` for 1.8 s so the turf war's script manager can't swap the host, then restores it, undoes the host's input freeze and swaps the guest. Ctrl+Alt+K arms the same guard for the host's next death (solo test). Dead state now read from `ObjectStatus.R_IsDead`.
 
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 

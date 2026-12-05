@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.17.4-mvp"
+local VERSION = "0.18.0-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -937,7 +937,10 @@ end
 local function pawn_dead(p)
     if not valid(p) then return true end
     local dead = false
-    pcall(function() dead = p:IsDead() end)
+    -- IsDead() is not callable here (012 run 5: always false); the status component's replicated flag is.
+    if not pcall(function() dead = p.ObjectStatus.R_IsDead end) then
+        pcall(function() dead = p:IsDead() end)
+    end
     return dead == true
 end
 
@@ -996,6 +999,106 @@ local function swap_guests()
     end
     if not any then log("SWAP_GUEST no remote players") end
 end
+
+-- 0.18.0 guest guard. FModel (012): the turf war's script manager SCM_WRZ_Attack binds every
+-- player's ObjectStatus.OnDeath to "Swap On Death", which freezes GetLocalPlayerController() (the
+-- host), waits 1 s and calls GameMode.SwapToNextPlayer(host). SwapToNextPlayer only acts if
+-- GetScriptManager() finds the level script actor's ScriptManagerInstance. So when a guest's pawn
+-- dies: clear ScriptManagerInstance for GUARD_MS (the host's swap then does nothing), restore it,
+-- undo the host's input freeze and swap the guest instead. No hooks.
+local GUARD_MS = 1800
+local guard_done = {}
+local guard_busy = false
+local guard_self = false  -- Ctrl+Alt+K: solo test, guard the host's own next death the same way
+local function script_manager_holder()
+    local cands = {}
+    for _, n in ipairs({ "HubGenerator_Root_C", "IGS_LevelBuilder_LevelScriptActor", "IGS_GameLevelScriptActor", "LevelScriptActor" }) do
+        for _, o in ipairs(FindAllOf(n) or {}) do cands[#cands + 1] = o end
+    end
+    for _, o in ipairs(cands) do
+        if live(o) then
+            local sm = nil
+            pcall(function() sm = o.ScriptManagerInstance end)
+            if valid(sm) then return o, sm end
+        end
+    end
+    return nil, nil
+end
+local function set_sm(holder, value)
+    local ok = pcall(function() holder.ScriptManagerInstance = value end)
+    if not ok and value == nil then
+        ok = pcall(function() holder.ScriptManagerInstance = CreateInvalidObject() end)
+    end
+    local now = nil
+    pcall(function() now = holder.ScriptManagerInstance end)
+    return ok, now
+end
+local function local_pc()
+    for _, pc in ipairs(FindAllOf("PlayerController") or {}) do
+        if live(pc) and is_local(pc) == "true" then return pc end
+    end
+    return nil
+end
+local function guard_arm_self()
+    local holder, sm = script_manager_holder()
+    guard_self = true
+    log("GUARD armed for the host's next death; holder=" .. oname(holder) .. " sm=" .. oname(sm)
+        .. " (die once: the host should be swapped ~2 s after death, by the bridge, not the game)")
+end
+local function guard_guest(pc, pawn)
+    local holder, sm = script_manager_holder()
+    if not holder then log("GUARD no ScriptManagerInstance holder; host will be swapped"); return end
+    local ok, now = set_sm(holder, nil)
+    log("GUARD guest died " .. ctrl_info(pc) .. " holder=" .. oname(holder) .. " sm=" .. oname(sm)
+        .. " cleared=" .. tostring(ok) .. " now=" .. (valid(now) and oname(now) or "nil"))
+    if valid(now) then log("GUARD could not clear ScriptManagerInstance; host will be swapped"); return end
+    guard_busy = true
+    ExecuteWithDelay(GUARD_MS, function()
+        ExecuteInGameThread(function()
+            guard_busy = false
+            local rok, back = set_sm(holder, sm)
+            log("GUARD restored=" .. tostring(rok) .. " sm=" .. (valid(back) and oname(back) or "nil"))
+            local host = local_pc()
+            if host then
+                try("GUARD ResetIgnoreMoveInput", function() host:ResetIgnoreMoveInput() end)
+                log("GUARD host " .. ctrl_info(host))
+            end
+            local gm = game_mode()
+            if gm and valid(back) then
+                try("GUARD SwapToNextPlayer", function() gm:SwapToNextPlayer(pc) end)
+                ExecuteWithDelay(1500, function()
+                    ExecuteInGameThread(function() log("GUARD after swap " .. ctrl_info(pc)) end)
+                end)
+            end
+        end)
+    end)
+end
+LoopAsync(100, function()
+    ExecuteInGameThread(function()
+        pcall(function()
+            if guard_busy or not game_mode() then return end
+            local watch = remote_players()
+            if guard_self then
+                local me = local_pc()
+                if me then watch[#watch + 1] = me end
+            end
+            for _, pc in ipairs(watch) do
+                local pawn = nil
+                pcall(function() pawn = pc.Pawn end)
+                if valid(pawn) and pawn_dead(pawn) then
+                    local key = oname(pawn)
+                    if not guard_done[key] then
+                        guard_done[key] = true
+                        if is_local(pc) == "true" then guard_self = false end
+                        try("GUARD", function() guard_guest(pc, pawn) end)
+                        return
+                    end
+                end
+            end
+        end)
+    end)
+    return false
+end)
 
 local hooks = {
     { path = QP_STATE .. ":PrepareDebriefData", cb = on_debrief },
@@ -1169,6 +1272,7 @@ if Key.C ~= nil then
 end
 
 RegisterKeyBind(Key.G, mods, function() ExecuteInGameThread(function() try("SWAP_GUEST", swap_guests) end) end)
+RegisterKeyBind(Key.K, mods, function() ExecuteInGameThread(function() try("GUARD", guard_arm_self) end) end)
 RegisterKeyBind(Key.J, mods, function() ExecuteInGameThread(function() try("SWAP_DUMP", swap_dump) end) end)
 RegisterKeyBind(Key.F5, mods, function() ExecuteInGameThread(function() try("F5", state) end) end)
 RegisterKeyBind(Key.F6, mods, function() ExecuteInGameThread(function() try("F6", function() apply(true) end) end) end)
