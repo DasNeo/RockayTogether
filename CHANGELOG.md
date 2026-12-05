@@ -9,6 +9,9 @@
   5 s (`SCM_WRZ_Attack` leaves the first of two players spawning within 2 s invulnerable).
 - RockayBridge 0.18.5: logs each player's invulnerability values (`INVULN_STATE`); Ctrl+Alt+V clears
   script and code invulnerability on every player (0.18.4 never saw the flag).
+- RockayBridge 0.18.6: the turf-war watchdog reads the `ScriptInvulnerable` property
+  (`IsScriptInvulnerable()` can't be called from Lua) and clears it after 5 s; Ctrl+Alt+V stays as a
+  manual fallback.
 
 ## Experiment 012 — guest respawn in turf wars (2026-12-05)
 

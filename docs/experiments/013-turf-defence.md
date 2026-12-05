@@ -83,10 +83,16 @@ Open questions (not blocking):
   invulnerable. It's not certain when the host became invulnerable (from the start or at the guest's
   respawn). RockayBridge 0.18.4: in turf wars the pawn watch logs `INVULN on` when a player's
   `ObjectStatus:IsScriptInvulnerable()` is true and clears it with `ServerSetScriptInvulnerable(false)`
-  once it has held over 5 s (`INVULN cleared`). Needs a guest run.
+  once it has held over 5 s (`INVULN cleared`).
+- Guest run on 0.18.4: host invulnerable from the start, no `INVULN` line: `IsScriptInvulnerable()`
+  can't be called from Lua. 0.18.5 logged the properties: both players spawn with
+  `ObjectStatus.ScriptInvulnerable=true`; the guest's goes false after 2 s, the host's stays true.
+  Ctrl+Alt+V (`ServerSetScriptInvulnerable(false)`) cleared it and the host took damage again
+  (maintainer). So it's from mission start, not the respawn. 0.18.6 reads the property and clears it
+  automatically after 5 s. Needs one more guest run.
 
 ## Next step
 
-Guest attack run on 0.18.4: check the host takes damage again and look for `INVULN` in the log. Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
+Guest attack run on 0.18.6: the host should take damage after ~5 s without Ctrl+Alt+V (`INVULN cleared` in the log). Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
 pink arms (baseline against the vanilla game), slight lag, whether the bridge's turf-war charge matches
 vanilla, and the 185 unmapped jobs.

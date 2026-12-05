@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.5-mvp"
+local VERSION = "0.18.6-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1305,29 +1305,21 @@ local function turf_mission()
 end
 local function script_invulnerable(pawn)
     local v = nil
-    pcall(function() v = pawn.ObjectStatus:IsScriptInvulnerable() end)
+    pcall(function() v = pawn.ObjectStatus.ScriptInvulnerable end)
     return v
 end
--- 0.18.5: 0.18.4 never logged INVULN although the host was invulnerable from the start (guest run).
--- Log every invulnerability value we can read when it changes; Ctrl+Alt+V clears them all.
+-- 0.18.6: IsScriptInvulnerable() is not callable from Lua (0.18.5 log: err), which is why 0.18.4 never
+-- fired; the ObjectStatus.ScriptInvulnerable property is readable. 0.18.5 guest run: the host's stayed
+-- true from spawn, the guest's cleared after 2 s; ServerSetScriptInvulnerable(false) fixed it.
 local function rd(fn)
     local ok, v = pcall(fn)
     if not ok then return "err" end
     return tostring(v)
 end
 local function invuln_state(pawn)
-    local os_ = nil
-    pcall(function() os_ = pawn.ObjectStatus end)
-    return "status=" .. (valid(os_) and oname(os_) or "nil")
-        .. " IsScript=" .. rd(function() return os_:IsScriptInvulnerable() end)
-        .. " IsCode=" .. rd(function() return os_:IsCodeInvulnerable() end)
-        .. " IsInv=" .. rd(function() return os_:IsInvulnerable() end)
-        .. " Script=" .. rd(function() return os_.ScriptInvulnerable end)
-        .. " Code=" .. rd(function() return os_.CodeInvulnerable end)
-        .. " Region=" .. rd(function() return os_.RegionInvulnerable end)
-        .. " bIsInv=" .. rd(function() return os_.bIsInvulnerable end)
-        .. " InvDown=" .. rd(function() return os_.InvulnerableInDownstate end)
-        .. " CanBeDamaged=" .. rd(function() return pawn.bCanBeDamaged end)
+    return "Script=" .. rd(function() return pawn.ObjectStatus.ScriptInvulnerable end)
+        .. " Code=" .. rd(function() return pawn.ObjectStatus.CodeInvulnerable end)
+        .. " Region=" .. rd(function() return pawn.ObjectStatus.RegionInvulnerable end)
 end
 local inv_seen = {}
 local function invuln_diag(pc, pawn)
@@ -1338,21 +1330,15 @@ local function invuln_diag(pc, pawn)
         log("INVULN_STATE ctrl=" .. oname(pc) .. " local=" .. is_local(pc) .. " pawn=" .. key .. " " .. st)
     end
 end
+-- Ctrl+Alt+V: manual fallback, clears script invulnerability on every player.
 local function invuln_clear_all()
-    local pcs = {}
     for _, pc in ipairs(FindAllOf("PlayerController") or {}) do
-        if live(pc) then pcs[#pcs + 1] = pc end
-    end
-    for _, pc in ipairs(pcs) do
         local pawn = nil
-        pcall(function() pawn = pc.Pawn end)
+        if live(pc) then pcall(function() pawn = pc.Pawn end) end
         if valid(pawn) then
-            log("INVULN_CLEAR before " .. oname(pawn) .. " " .. invuln_state(pawn))
-            local os_ = pawn.ObjectStatus
-            try("INVULN_CLEAR script", function() os_:ServerSetScriptInvulnerable(false) end)
-            try("INVULN_CLEAR code", function() os_:ServerSetCodeInvulnerable(false) end)
-            try("INVULN_CLEAR damage", function() pawn:SetCanBeDamaged(true) end)
-            log("INVULN_CLEAR after " .. oname(pawn) .. " " .. invuln_state(pawn))
+            local before = invuln_state(pawn)
+            try("INVULN_CLEAR", function() pawn.ObjectStatus:ServerSetScriptInvulnerable(false) end)
+            log("INVULN_CLEAR " .. oname(pawn) .. " before " .. before .. " after " .. invuln_state(pawn))
         end
     end
 end
