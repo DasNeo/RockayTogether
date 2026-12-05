@@ -4,6 +4,8 @@
 
 - RockayBridge 0.17.0: traces the turf-war swap path (`SWAP_TRACE`), Ctrl+Alt+G swaps dead guests
   into a soldier from the host, Ctrl+Alt+J lists pawns. [012](docs/experiments/012-guest-respawn.md)
+- RockayBridge 0.17.1: no hooks on blueprint-only events (0.17.0 crashed on death); the guest-swap
+  fallback uses the player's `HeistersBackup` soldiers.
 
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 

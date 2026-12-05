@@ -43,4 +43,16 @@ No C++ needed unless the swap is called for the guest and still doesn't take.
 
 ## Results
 
-(pending)
+### Run 1, solo (0.17.0): crash on death
+
+- Ctrl+Alt+J worked (it only logs). Pawns in a turf war: the player is
+  `BP_Gen_Thug_M_Haitian_MUT_Player_C` under `BP_PlayerController_C`; the player's soldiers are
+  `BP_HeistersBackup_STD_M_Haitian_MUT_C` under `BP_HeistersBackup_Controller_C`; enemies
+  `BP_Gangster_TRF_<gang>_*` under `BP_Gangster_Controller_C`. The game mode is `BP_GameMode_C`
+  with its `Player Swapper` component.
+- On death: `SWAP_TRACE SwitchToDeathCamera` for the host's pawn (local=true), then the game crashed.
+- Likely cause: four hooked functions are blueprint events with no native body (no `exec` thunk in
+  the editor DLLs): `OnWarzonePlayerSwapRequested`, `SwapPlayerForBotWhileDead`,
+  `SwapPlayerWithBotController`, `SwapPlayer`. Guest run 2 (no hooks) had no crash on death.
+
+0.17.1 hooks only native functions and the Ctrl+Alt+G fallback targets `HeistersBackup` pawns.
