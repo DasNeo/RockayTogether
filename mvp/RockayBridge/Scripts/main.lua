@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.3-mvp"
+local VERSION = "0.18.4-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1293,6 +1293,37 @@ local function host_stage_menu()
 end
 -- 012 pawn watch (no hooks): once a second in a mission, log each player's pawn when it changes.
 local pawn_seen = {}
+-- 0.18.4: SCM_WRZ_Attack's PlayerSpawned keeps one PlayerRef: it makes the new player script-
+-- invulnerable, waits 2 s (a Delay node, not restarted by a second spawn) and then clears it on
+-- whatever PlayerRef is by then. Two players spawning inside 2 s leave the first one invulnerable
+-- (013 guest retest: host took no damage). In turf wars, clear the flag once it has held > 5 s.
+local INVULN_MAX_S = 5
+local inv_since = {}
+local function turf_mission()
+    local w = read_kv(WANTED_FILE)
+    return w ~= nil and tostring(w.fps or ""):find("Warzone", 1, true) ~= nil
+end
+local function script_invulnerable(pawn)
+    local v = nil
+    pcall(function() v = pawn.ObjectStatus:IsScriptInvulnerable() end)
+    return v
+end
+local function check_invulnerable(pc, pawn)
+    local key = oname(pawn)
+    if script_invulnerable(pawn) ~= true then inv_since[key] = nil; return end
+    local now = os.time()
+    if not inv_since[key] then
+        inv_since[key] = now
+        log("INVULN on ctrl=" .. oname(pc) .. " local=" .. is_local(pc) .. " pawn=" .. key)
+        return
+    end
+    if now - inv_since[key] > INVULN_MAX_S then
+        inv_since[key] = nil
+        try("INVULN clear", function() pawn.ObjectStatus:ServerSetScriptInvulnerable(false) end)
+        log("INVULN cleared ctrl=" .. oname(pc) .. " local=" .. is_local(pc) .. " pawn=" .. key
+            .. " now=" .. tostring(script_invulnerable(pawn)))
+    end
+end
 LoopAsync(1000, function()
     ExecuteInGameThread(function()
         pcall(function()
@@ -1301,10 +1332,12 @@ LoopAsync(1000, function()
             local pcs = cached("remotes")
             local me = cached("me")
             if me then pcs[#pcs + 1] = me end
+            local turf = turf_mission()
             for _, pc in ipairs(pcs) do
                 if valid(pc) then
                     local pawn = nil
                     pcall(function() pawn = pc.Pawn end)
+                    if turf and valid(pawn) and not pawn_dead(pawn) then check_invulnerable(pc, pawn) end
                     local cls = valid(pawn) and (class_name(pawn:GetClass()) or "?") or "nil"
                     local state = (valid(pawn) and oname(pawn) or "nil") .. " class=" .. cls .. " dead=" .. tostring(pawn_dead(pawn))
                     local key = oname(pc)
