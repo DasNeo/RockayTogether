@@ -114,6 +114,13 @@ Open questions (not blocking):
   out parameters are passed. 0.18.9 adds a solo probe (Ctrl+Alt+L in an attack): five call shapes on
   one allied soldier, the soldier's weapon/loadout properties, then `OverridePlayerInventory` on the
   host (`LPROBE` lines).
+- Solo probe on 0.18.9: nothing changed in game. Of the five call shapes only passing the soldier as
+  `{ ai }` (the C++ reference parameter) ran without an error, but the four out tables stayed empty and
+  nothing was returned; maybe the soldier arrived as null. The property listing printed nothing. Two
+  attempts without a working read: stop this route (pivot rule). Untried: read the guest pawn's
+  weapons on the server right after the swap (`PlayerMetaTransferComponent:InventoryToLoadout()`,
+  which returns a struct instead of out params) to see whether the game gives the guest the
+  soldier's weapons and the guest's client overrides them later.
 
 ## Next step
 
