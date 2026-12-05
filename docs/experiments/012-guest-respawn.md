@@ -98,8 +98,9 @@ What it means:
   host loses a soldier and jumps into it whenever the guest dies.
 - **`SwapToNextPlayer(guest controller)` works** for a remote player: the guest gets a new pawn.
   Whether that consumed a soldier, and where the pawn spawns, isn't clear yet (the guest saw no move).
-- The second Ctrl+Alt+G did nothing and the mission stopped 8 s later; possibly out of soldiers that
-  can be swapped into (`Heisters.SpawnAmount` is 6 at a time), not confirmed.
+- The second Ctrl+Alt+G did nothing and the mission ended in **defeat** 8 s later, after two guest
+  deaths and their extra host swaps. Likely out of soldiers that can be swapped into
+  (`Heisters.SpawnAmount` is 6 at a time; each guest death cost two swaps), not confirmed.
 - `pawn_dead` uses `IsDead()`, which isn't available: every pawn shows dead=false.
 - No ModKit blueprint calls `SwapToNextPlayer` or implements `OnWarzonePlayerSwapRequested`; the
   caller that picks the host is in cooked game content only. Hooks on the swap path crash the game.
