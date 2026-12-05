@@ -107,7 +107,49 @@ What it means:
 
 Timebox reached.
 
+### Cooked blueprints read with FModel
+
+FModel (nov-2026 release, local under `.local/fmodel/`, UE4.27) with `ReadScriptData` on, exporting
+blueprint bytecode to JSON. One pak (`pakchunk0-WindowsNoEditor.pak`, 102 config files) has encrypted
+entries and FModel then refuses to load anything; no AES key was used. Instead FModel reads a local
+folder of hard links to every other container (the IoStore `.utoc`/`.ucas` files are not encrypted).
+Exports and the bytecode printer stay local.
+
+The turf war's script manager is `SCM_WRZ_Attack` (`/Game/00_Main/Maps/SmallHits/WRZ_WarZone/`,
+parent `SCM_WRZ_Base`); the hub level picks it per scenario. What it does:
+
+- On the AI director's `OnPlayerSpawned` it sets `PlayerRef` to the new player character and binds
+  `Swap On Death` to that pawn's `ObjectStatus.OnDeath` and `Swap On Downstate` to its
+  `ObjectStatus.OnHealthStateChanged`. This happens for every player, so the guest's pawn is bound too.
+- Neither handler gets the dying character. **`Swap On Death`** sets `SetIgnoreMoveInput(true)` on
+  `GetLocalPlayerController()` (on the listen server, the host), waits 1 s and calls
+  `GameMode.SwapToNextPlayer(GetLocalPlayerController())`. That is why a guest death swaps the host.
+- **`Swap On Downstate`**: when the bound pawn's health state becomes downed, it calls
+  `ScriptingCommandKill` on the local player's pawn, so a downed guest kills the host.
+- `OnWarzonePlayerSwapRequested(Controller)` itself is fine: it takes a random pawn from
+  `SCA Allied Thugs.Current Characters`, removes it from the list, `m_PlayerSwapper.ForceSwapToPawn`
+  the given controller into it and plays the respawn line. With the list empty it sets `Wipe Out`, plays
+  the lose outro and the mission is lost. So Ctrl+Alt+G was a real swap into a random allied soldier;
+  each guest death in run 5 cost two soldiers (the host's swap plus ours).
+- The defence variant (`SCM_WRZ_Defense`) uses the dead character's own controller for the swap; only
+  its downed handler kills the local player too. The player character's own death path
+  (`BP_PlayerCharacter_SK2`, `Server_PossessSpectatedBot`, `SwapPlayerFromDeadPlayer`) also uses the
+  pawn's own controller.
+
+The SCM is written for one local player. Nothing in it can be changed from data; the fix has to stop
+those two bound handlers from firing for the guest's pawn and do the guest's swap ourselves.
+
 ## Next step
 
-Decide: read the cooked blueprint that picks the controller (needs FModel), or accept a manual or
-automated Ctrl+Alt+G for the MVP and live with the host being swapped too.
+Options, cheapest first:
+
+1. **Lua, unbind for the guest.** When the guest's pawn spawns (the pawn watch sees it), remove the
+   SCM's two bindings from that pawn's `ObjectStatus.OnDeath` / `OnHealthStateChanged`, then on the
+   guest's death call `SwapToNextPlayer(guest controller)` (what Ctrl+Alt+G already does). Needs a solo
+   check that UE4SS-CB 3.0.1 Lua can read and edit a multicast delegate; clearing it entirely would also
+   drop the game's own bindings, so only the SCM's two entries may go.
+2. **UE4SS C++ mod.** Replace `Swap On Death` / `Swap On Downstate` on `SCM_WRZ_Attack_C` with a native
+   function that does nothing for a pawn not controlled by the local player. More work and more crash
+   risk (UE4SS hooks on the swap path already crashed).
+3. **Accept it for the MVP**: automate Ctrl+Alt+G and live with the host jumping into a soldier (and
+   being killed when the guest is downed). Soldiers run out twice as fast.
