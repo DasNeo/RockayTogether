@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.6-mvp"
+local VERSION = "0.18.7-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1342,10 +1342,29 @@ local function invuln_clear_all()
         end
     end
 end
+-- 0.18.7: follow the game's own clear. When SCM_WRZ_Attack switches one player off (the last one
+-- spawned, after its 2 s), switch off every other player that went on no later than that one (same
+-- spawn window; a later respawn keeps its own 2 s). The 5 s limit stays as fallback.
+local inv_follow = nil  -- os.time() at which the player the game just cleared went on
 local function check_invulnerable(pc, pawn)
     local key = oname(pawn)
     invuln_diag(pc, pawn)
-    if script_invulnerable(pawn) ~= true then inv_since[key] = nil; return end
+    if script_invulnerable(pawn) ~= true then
+        if inv_since[key] then
+            inv_follow = inv_since[key]
+            log("INVULN game cleared ctrl=" .. oname(pc) .. " local=" .. is_local(pc) .. " pawn=" .. key)
+        end
+        inv_since[key] = nil
+        return
+    end
+    -- +1: the 1 s watch can see two players' spawns a second apart (0.18.5 log).
+    if inv_follow and inv_since[key] and inv_since[key] <= inv_follow + 1 then
+        inv_since[key] = nil
+        try("INVULN clear", function() pawn.ObjectStatus:ServerSetScriptInvulnerable(false) end)
+        log("INVULN cleared with the game ctrl=" .. oname(pc) .. " local=" .. is_local(pc) .. " pawn=" .. key
+            .. " now=" .. tostring(script_invulnerable(pawn)))
+        return
+    end
     local now = os.time()
     if not inv_since[key] then
         inv_since[key] = now

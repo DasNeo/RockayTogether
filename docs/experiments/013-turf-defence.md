@@ -89,10 +89,13 @@ Open questions (not blocking):
   `ObjectStatus.ScriptInvulnerable=true`; the guest's goes false after 2 s, the host's stays true.
   Ctrl+Alt+V (`ServerSetScriptInvulnerable(false)`) cleared it and the host took damage again
   (maintainer). So it's from mission start, not the respawn. 0.18.6 reads the property and clears it
-  automatically after 5 s. Needs one more guest run.
+  automatically after 5 s. 0.18.7 follows the game instead: when the game clears one player
+  (`INVULN game cleared`), the bridge clears the others from the same spawn window
+  (`INVULN cleared with the game`), so the host loses it about when the guest does; 5 s stays as
+  fallback. Needs one more guest run.
 
 ## Next step
 
-Guest attack run on 0.18.6: the host should take damage after ~5 s without Ctrl+Alt+V (`INVULN cleared` in the log). Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
+Guest attack run on 0.18.7: the host should take damage about 2–3 s after spawn without Ctrl+Alt+V (`INVULN cleared with the game` in the log). Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
 pink arms (baseline against the vanilla game), slight lag, whether the bridge's turf-war charge matches
 vanilla, and the 185 unmapped jobs.

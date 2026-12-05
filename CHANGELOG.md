@@ -12,6 +12,8 @@
 - RockayBridge 0.18.6: the turf-war watchdog reads the `ScriptInvulnerable` property
   (`IsScriptInvulnerable()` can't be called from Lua) and clears it after 5 s; Ctrl+Alt+V stays as a
   manual fallback.
+- RockayBridge 0.18.7: when the game clears one player's spawn invulnerability, the bridge clears the
+  other players from the same spawn window right away; the 5 s limit is only a fallback.
 
 ## Experiment 012 — guest respawn in turf wars (2026-12-05)
 
