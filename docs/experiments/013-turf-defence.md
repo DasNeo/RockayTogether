@@ -92,10 +92,21 @@ Open questions (not blocking):
   automatically after 5 s. 0.18.7 follows the game instead: when the game clears one player
   (`INVULN game cleared`), the bridge clears the others from the same spawn window
   (`INVULN cleared with the game`), so the host loses it about when the guest does; 5 s stays as
-  fallback. Needs one more guest run.
+  fallback.
+- Guest run on 0.18.7: passed. Both players went on at spawn; the game cleared the guest after 2 s and
+  the bridge cleared the host in the same second (`INVULN cleared with the game`); the host took
+  damage. Later 2 s windows (guest respawn, host swap after death) were cleared by the game itself.
+  Won with two players.
+- Side effect: near the end the 5 s fallback fired twice: once on the host alone (18:29:20) and once
+  on both players (18:29:30, ten seconds before the win). Those look like the script's own deliberate
+  protection (it has a path that makes the local pawn invulnerable), so the fallback may be undoing
+  intended invulnerability. No harm this run (mission won).
+- Loadout on respawn: the guest keeps their own loadout (swapped by the bridge through
+  `SwapToNextPlayer`), while the host, swapped by the game, takes the ally's weapons. Both go through
+  `OnWarzonePlayerSwapRequested` → `ForceSwapToPawn`; why they differ is not checked. Noted for #8.
 
 ## Next step
 
-Guest attack run on 0.18.7: the host should take damage about 2–3 s after spawn without Ctrl+Alt+V (`INVULN cleared with the game` in the log). Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
+Spawn invulnerability fixed in 0.18.7. Decide whether to drop the 5 s fallback (it overrode the script's end-of-mission protection). Otherwise defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
 pink arms (baseline against the vanilla game), slight lag, whether the bridge's turf-war charge matches
 vanilla, and the 185 unmapped jobs.
