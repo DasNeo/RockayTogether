@@ -198,7 +198,7 @@ with the bridge (FPS fine).
 
 ## Next step
 
-Check 0.18.2 at the next guest session (host not frozen). Experiment 012 is otherwise done. If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
+Done. The host-freeze fix was confirmed with a guest in [013](013-turf-defence.md) on 0.18.3 (which also fixes a crash from the 0.18.1 cache).
 
 Earlier options, cheapest first:
 

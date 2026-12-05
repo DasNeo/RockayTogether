@@ -61,7 +61,23 @@ Open questions (not blocking):
   soldiers to a defence; check against a vanilla defence some time.
 - Soldiers are set to the 12 sent; whether vanilla returns survivors differently is not checked.
 
+**Guest session (same day, same save):**
+
+- Run 1, co-op defence (0.18.2, Tile5 / CAN, 15 soldiers): passed. A downed guest can be revived and
+  nothing happens to the host. Once the guest has no lives left they stay dead and spectate; the guard
+  fired on that death (`SCM_WRZ_Defense`, cleared and restored, swap did nothing), no host freeze. Won;
+  apply set 15 soldiers, cash 179,030 → 172,960 (−6,070); the tile stays Baker's.
+- Run 2, attack (0.18.2, Tile24 / H1S): crashed about a second after both players spawned. The crash
+  report has an access violation in UE4SS `UObjectBase::IsA`, called from Lua: the guard's 2 s cache
+  (0.18.1) kept controllers, and the guest's lobby controller was destroyed when they finished
+  loading. 0.18.3 keeps object paths and looks them up (`StaticFindObject`) on each check.
+- Run 2 retest (0.18.3): no crash. The guest died, came back as a soldier with their own loadout,
+  the host didn't freeze or take damage (`GUARD guest died` → `restored` → `after swap` with a new
+  pawn). Won (`result=2`, two humans); apply set 10 soldiers, `TURF_PAY job_type=1`, cash
+  172,960 → 155,760 (−17,200). This also closes the 0.18.2 freeze check from 012.
+
 ## Next step
 
-Co-op defence at the next guest session, together with the 0.18.2 host-freeze check: the defence script
-kills the local player when anyone is downed, so a downed guest might kill the host.
+Done: defence and attack both work solo and with a guest through the bridge. Open in #8, not blocking:
+pink arms (baseline against the vanilla game), slight lag, whether the bridge's turf-war charge matches
+vanilla, and the 185 unmapped jobs.
