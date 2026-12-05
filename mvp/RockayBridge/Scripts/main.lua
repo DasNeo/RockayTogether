@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.17.3-mvp"
+local VERSION = "0.17.4-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1004,8 +1004,8 @@ local hooks = {
     { path = PREP .. ":Construct", cb = on_prep },
     { path = MENU_BASE .. ":OnContinueFromDebriefScreen", cb = on_debrief_continue },
 }
--- 0.17.3: off. 0.17.2 crashed on death with only these hooks and no trace line; this run shows
--- whether the crash needs the hooks at all.
+-- Off: any of these hooks crashed the game when the host died (012 runs 1-3); without them, no
+-- crash (run 4). The pawn watch below replaces the trace.
 local SWAP_TRACE_ON = false
 if SWAP_TRACE_ON then
     for _, p in ipairs(SWAP_TRACE_PATHS) do hooks[#hooks + 1] = { path = p, cb = swap_trace } end
@@ -1128,6 +1128,30 @@ local function host_stage_menu()
     -- Disabled after the quickplay profile reset (2026-11-30): never press Play for the user.
     log("HOST auto Play disabled")
 end
+-- 012 pawn watch (no hooks): once a second in a mission, log each player's pawn when it changes.
+local pawn_seen = {}
+LoopAsync(1000, function()
+    ExecuteInGameThread(function()
+        pcall(function()
+            if not game_mode() then return end
+            for _, pc in ipairs(FindAllOf("PlayerController") or {}) do
+                if live(pc) then
+                    local pawn = nil
+                    pcall(function() pawn = pc.Pawn end)
+                    local cls = valid(pawn) and (class_name(pawn:GetClass()) or "?") or "nil"
+                    local state = (valid(pawn) and oname(pawn) or "nil") .. " class=" .. cls .. " dead=" .. tostring(pawn_dead(pawn))
+                    local key = oname(pc)
+                    if pawn_seen[key] ~= state then
+                        pawn_seen[key] = state
+                        log("PAWN_WATCH ctrl=" .. key .. " local=" .. is_local(pc) .. " pawn=" .. state)
+                    end
+                end
+            end
+        end)
+    end)
+    return false
+end)
+
 LoopAsync(2000, function()
     ExecuteInGameThread(function() try("HOST_MENU", host_stage_menu) end)
     return false

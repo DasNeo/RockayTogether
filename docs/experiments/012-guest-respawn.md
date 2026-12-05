@@ -70,3 +70,17 @@ crashes, the next run goes without any swap hooks (0.16.0 had none and no crash 
 Crash on death with only the game mode and swapper hooked, and no `SWAP_TRACE` line at all. All three
 crashes were on the harbour turf war (Tile 24, `_H1S_`); guest run 2, where the host died without a
 crash, was the canal one (Tile 6). 0.17.3 runs without any swap hooks to tell the two apart.
+
+### Run 4, solo (0.17.3): no crash
+
+Same harbour turf war, no swap hooks: no crash on death. Any of the swap-path hooks crashes the game
+when the host dies, even the game mode's alone (probably UE4SS's hook on these native functions, not
+the Lua callback, since no trace line was written in run 3). Tracing by hooks is dropped.
+
+0.17.4: a hook-free pawn watch logs each player's pawn once a second when it changes
+(`PAWN_WATCH ctrl=... local=... pawn=... class=... dead=...`). Ctrl+Alt+G and J are unchanged; they
+call functions rather than hook them.
+
+## Next step
+
+Guest run: the guest dies, wait for `PAWN_WATCH` to show their pawn gone or dead, then Ctrl+Alt+G.

@@ -8,6 +8,7 @@
   fallback uses the player's `HeistersBackup` soldiers.
 - RockayBridge 0.17.2: still crashed on death; only the game mode and swapper are traced now.
 - RockayBridge 0.17.3: crashed again with no trace line; swap tracing is off to test without hooks.
+- RockayBridge 0.17.4: no crash without hooks; a hook-free pawn watch (`PAWN_WATCH`) replaces the trace.
 
 ## Experiment 011 — bridged turf wars are playable (2026-12-03)
 
