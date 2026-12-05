@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.0-mvp"
+local VERSION = "0.18.1-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1073,15 +1073,34 @@ local function guard_guest(pc, pawn)
         end)
     end)
 end
-LoopAsync(100, function()
+-- 0.18.1: FindAllOf scans every object; 10 times a second made the game lag (0.18.0 solo test).
+-- Find the game mode and controllers every 2 s; the fast loop only reads their properties.
+local guard_cache = { gm = nil, remotes = {}, me = nil }
+LoopAsync(2000, function()
     ExecuteInGameThread(function()
         pcall(function()
-            if guard_busy or not game_mode() then return end
-            local watch = remote_players()
-            if guard_self then
-                local me = local_pc()
-                if me then watch[#watch + 1] = me end
+            local gm = game_mode()
+            guard_cache.gm = gm
+            if gm then
+                guard_cache.remotes = remote_players()
+                guard_cache.me = local_pc()
+            else
+                guard_cache.remotes = {}
+                guard_cache.me = nil
             end
+        end)
+    end)
+    return false
+end)
+LoopAsync(200, function()
+    if guard_busy or guard_cache.gm == nil then return false end
+    if #guard_cache.remotes == 0 and not guard_self then return false end
+    ExecuteInGameThread(function()
+        pcall(function()
+            if guard_busy or not valid(guard_cache.gm) then return end
+            local watch = {}
+            for _, pc in ipairs(guard_cache.remotes) do watch[#watch + 1] = pc end
+            if guard_self and guard_cache.me then watch[#watch + 1] = guard_cache.me end
             for _, pc in ipairs(watch) do
                 local pawn = nil
                 pcall(function() pawn = pc.Pawn end)
@@ -1236,9 +1255,13 @@ local pawn_seen = {}
 LoopAsync(1000, function()
     ExecuteInGameThread(function()
         pcall(function()
-            if not game_mode() then return end
-            for _, pc in ipairs(FindAllOf("PlayerController") or {}) do
-                if live(pc) then
+            -- 0.18.1: the guard's 2 s cache instead of two object scans a second.
+            if guard_cache.gm == nil then return end
+            local pcs = {}
+            for _, pc in ipairs(guard_cache.remotes) do pcs[#pcs + 1] = pc end
+            if guard_cache.me then pcs[#pcs + 1] = guard_cache.me end
+            for _, pc in ipairs(pcs) do
+                if valid(pc) then
                     local pawn = nil
                     pcall(function() pawn = pc.Pawn end)
                     local cls = valid(pawn) and (class_name(pawn:GetClass()) or "?") or "nil"

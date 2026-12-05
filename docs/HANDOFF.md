@@ -2,13 +2,13 @@
 
 Updated 2026-12-04.
 
-**Current step:** issue #8, turf wars ([010](experiments/010-turf-wars.md), RockayBridge 0.18.0): a turf war won in a quickplay lobby applies (the tile changes hands),
+**Current step:** issue #8, turf wars ([010](experiments/010-turf-wars.md), RockayBridge 0.18.1): a turf war won in a quickplay lobby applies (the tile changes hands),
 and with [011](experiments/011-turf-start-data.md) the fight works too: patching the start
 struct's tiers and gang in place at level load spawns enemies, allies and the captain. The values now
 come from the campaign (gang, tiers) and the soldier screen (soldiers, enemies); the mission matches the
 screen, and the bridge charges the sending cost and keeps the sent soldiers busy. RockayBridge 0.15.3
 does all of it from Ctrl+Alt+H on the soldier screen (round 10 passed; the map follows the mission ID). The first guest run found that no guest could join a
-Ctrl+Alt+H lobby (missing `?listen`, fixed in 0.16.0; press Play once after starting the game). Guest run 2 passed: the guest joined and the turf war played; a dead guest never respawns and respawned arms are pink (native warzone swap). Next: [012](experiments/012-guest-respawn.md), guest respawn: Ctrl+Alt+G respawns the guest. FModel shows why the game swaps the host: the turf war's script manager (`SCM_WRZ_Attack`) binds every player's death and downed events but always swaps (or kills) the local player. RockayBridge 0.18.0 works around it without hooks: on a guest death it hides the script manager for 1.8 s, then swaps the guest itself. Next: solo test with Ctrl+Alt+K, then a guest run.
+Ctrl+Alt+H lobby (missing `?listen`, fixed in 0.16.0; press Play once after starting the game). Guest run 2 passed: the guest joined and the turf war played; a dead guest never respawns and respawned arms are pink (native warzone swap). Next: [012](experiments/012-guest-respawn.md), guest respawn: Ctrl+Alt+G respawns the guest. FModel shows why the game swaps the host: the turf war's script manager (`SCM_WRZ_Attack`) binds every player's death and downed events but always swaps (or kills) the local player. RockayBridge 0.18.1 works around it without hooks: on a guest death it hides the script manager for 1.8 s, then swaps the guest itself. Solo test passed (0.18.0, but laggy; 0.18.1 fixes the polling). Next: lag check, then a guest run.
 Issue #2 (guest mirror) is in PR #17.
 MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); next is extending the in-place reload to crew, tiles and day. Story missions
 work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));

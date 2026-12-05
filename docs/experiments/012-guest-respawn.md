@@ -166,9 +166,17 @@ that window might not count); if the host also dies in the window, the host isn'
 2. Guest run: the guest dies (twice if possible). Pass: the host is not moved, the guest gets a
    soldier, the counter drops by one per death, no defeat while soldiers remain.
 
+### Solo test (0.18.0): passed, but laggy
+
+Harbour turf war. Ctrl+Alt+K, then death: `GUARD ... cleared=true now=nil` at the death, `GUARD
+restored=true` 2 s later, and the bridge's `SwapToNextPlayer` put the host into a new soldier pawn. No
+crash. The game was very laggy: the 100 ms guard loop ran two `FindAllOf` scans each tick. 0.18.1
+caches the game mode and controllers every 2 s and checks every 200 ms (the game's swap comes 1 s
+after the death, so there's still margin); the pawn watch uses the same cache.
+
 ## Next step
 
-Run the solo test (1). If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
+Check that 0.18.1 no longer lags (solo, same test), then the guest run (2). If clearing the property doesn't hold or crashes, fall back to options 2 or 3.
 
 Earlier options, cheapest first:
 
