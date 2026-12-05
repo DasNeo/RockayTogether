@@ -16,6 +16,8 @@
   other players from the same spawn window right away; the 5 s limit is only a fallback.
 - RockayBridge 0.18.8: a guest respawned by the bridge gets the weapons of the soldier they took over
   (`GetPlayerLoadoutFromAICharacter` before the swap, `OverridePlayerInventory` after), like the host.
+- RockayBridge 0.18.9: Ctrl+Alt+L probes how to read an allied soldier's weapons from Lua (0.18.8's
+  call failed every time) and tries to give them to the host.
 
 ## Experiment 012 — guest respawn in turf wars (2026-12-05)
 

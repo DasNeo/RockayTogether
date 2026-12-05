@@ -109,7 +109,11 @@ Open questions (not blocking):
   GetPlayerLoadoutFromAICharacter`, out params passed as tables, logged as `LOADOUT read`); 1.5 s after
   the swap it gives the guest the loadout of the soldier that disappeared (else a random ally's) with
   `OverridePlayerInventory` and logs the guest's weapons before and 2 s after (`LOADOUT guest`).
-  Needs a guest run.
+- Guest run on 0.18.8: the guest kept their loadout. Every `GetPlayerLoadoutFromAICharacter` call
+  failed (`ok=false`, error value is a function), so nothing was recorded. The UE4SS docs don't say how
+  out parameters are passed. 0.18.9 adds a solo probe (Ctrl+Alt+L in an attack): five call shapes on
+  one allied soldier, the soldier's weapon/loadout properties, then `OverridePlayerInventory` on the
+  host (`LPROBE` lines).
 
 ## Next step
 

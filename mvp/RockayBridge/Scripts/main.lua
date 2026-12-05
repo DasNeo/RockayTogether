@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.8-mvp"
+local VERSION = "0.18.9-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1161,6 +1161,83 @@ local function give_ally_loadout(pc_path, snap)
         end)
     end)
 end
+-- 0.18.9 probe (Ctrl+Alt+L, solo is enough): 0.18.8's GetPlayerLoadoutFromAICharacter call failed
+-- every time (ok=false). Try several call shapes on one allied soldier and log which one works, list the
+-- soldier's weapon/loadout properties as a second route, then try to give its weapons to the host.
+local function errmsg(e)
+    if type(e) == "function" then
+        local ok, m = pcall(e)
+        return "fn->" .. tostring(m)
+    end
+    return type(e) .. ":" .. tostring(e)
+end
+local function show(v)
+    if type(v) == "table" then return dump_table(v) end
+    if type(v) == "userdata" then
+        local n = oname(v)
+        if n ~= "?" then return n end
+        local ok, g = pcall(function() return v:get() end)
+        if ok then return "get->" .. oname(g) end
+    end
+    return tostring(v)
+end
+local function loadout_probe()
+    local allies = ally_pawns()
+    local ai = allies[1]
+    if not ai then log("LPROBE no living allied soldier (BP_HeistersBackup_Controller_C)"); return end
+    local lib = StaticFindObject(STATICS)
+    log("LPROBE ally=" .. oname(ai) .. " class=" .. tostring(class_name(ai:GetClass())) .. " lib=" .. oname(lib))
+    local found = nil
+    local variants = {
+        { "tables", function() local t = { {}, {}, {}, {} }; return t, table.pack(lib:GetPlayerLoadoutFromAICharacter(ai, ai, t[1], t[2], t[3], t[4])) end },
+        { "two args", function() return nil, table.pack(lib:GetPlayerLoadoutFromAICharacter(ai, ai)) end },
+        { "nils", function() return nil, table.pack(lib:GetPlayerLoadoutFromAICharacter(ai, ai, nil, nil, nil, nil)) end },
+        { "ref table", function() local t = { {}, {}, {}, {} }; return t, table.pack(lib:GetPlayerLoadoutFromAICharacter(ai, { ai }, t[1], t[2], t[3], t[4])) end },
+        { "ufunction", function()
+            local fn = StaticFindObject("/Script/Payback.IGS_PaybackGameplayStatics:GetPlayerLoadoutFromAICharacter")
+            local t = { {}, {}, {}, {} }
+            return t, table.pack(fn(lib, ai, ai, t[1], t[2], t[3], t[4]))
+        end },
+    }
+    for _, v in ipairs(variants) do
+        local ok, a, b = pcall(v[2])
+        if not ok then
+            log("LPROBE " .. v[1] .. " failed: " .. errmsg(a))
+        else
+            local rets = {}
+            for i = 1, (b and b.n or 0) do rets[#rets + 1] = show(b[i]) end
+            local outs = {}
+            if a then for i = 1, 4 do outs[#outs + 1] = dump_table(a[i]) end end
+            log("LPROBE " .. v[1] .. " ok returns=[" .. table.concat(rets, ", ") .. "] outs=[" .. table.concat(outs, ", ") .. "]")
+            if a and not found and first_value(a[1]) ~= nil then
+                found = { primary = first_value(a[1]), secondary = first_value(a[2]), melee = first_value(a[3]), equipment = first_value(a[4]) }
+            end
+            if not found and b and b.n >= 1 and b[1] ~= nil and oname(b[1]) ~= "?" then
+                found = { primary = b[1], secondary = b[2], melee = b[3], equipment = b[4] }
+            end
+        end
+    end
+    -- Second route: the soldier's own properties.
+    pcall(function()
+        ai:GetClass():ForEachProperty(function(prop)
+            local n = prop:GetFName():ToString()
+            if n:find("Loadout") or n:find("Weapon") or n:find("Inventory") or n:find("Wield") then
+                local ok, v = pcall(function() return show(ai[n]) end)
+                log("LPROBE prop " .. n .. "=" .. (ok and tostring(v) or "err"))
+            end
+        end)
+    end)
+    local me = local_pc()
+    local mine = nil
+    if me then pcall(function() mine = me.Pawn end) end
+    if not found then log("LPROBE no variant returned weapons; host keeps theirs"); return end
+    log("LPROBE giving host primary=" .. oname(found.primary) .. " secondary=" .. oname(found.secondary)
+        .. " melee=" .. oname(found.melee) .. " equipment=" .. oname(found.equipment) .. " before " .. pawn_weapons(mine))
+    local ok, e = pcall(function()
+        lib:OverridePlayerInventory(mine, found.primary, found.secondary, found.melee, found.equipment, {}, false, 0, false)
+    end)
+    log("LPROBE OverridePlayerInventory ok=" .. tostring(ok) .. (ok and "" or " err=" .. errmsg(e)) .. " after " .. pawn_weapons(mine))
+end
 local function guard_guest(pc, pawn)
     local holder, sm = script_manager_holder()
     if not holder then log("GUARD no ScriptManagerInstance holder; host will be swapped"); return end
@@ -1517,6 +1594,7 @@ if Key.C ~= nil then
 end
 
 RegisterKeyBind(Key.G, mods, function() ExecuteInGameThread(function() try("SWAP_GUEST", swap_guests) end) end)
+RegisterKeyBind(Key.L, mods, function() ExecuteInGameThread(function() try("LPROBE", loadout_probe) end) end)
 RegisterKeyBind(Key.V, mods, function() ExecuteInGameThread(function() try("INVULN_CLEAR", invuln_clear_all) end) end)
 RegisterKeyBind(Key.K, mods, function() ExecuteInGameThread(function() try("GUARD", guard_arm_self) end) end)
 RegisterKeyBind(Key.J, mods, function() ExecuteInGameThread(function() try("SWAP_DUMP", swap_dump) end) end)
