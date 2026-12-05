@@ -121,6 +121,7 @@ Open questions (not blocking):
   weapons on the server right after the swap (`PlayerMetaTransferComponent:InventoryToLoadout()`,
   which returns a struct instead of out params) to see whether the game gives the guest the
   soldier's weapons and the guest's client overrides them later.
+- Parked in #8 (maintainer).
 
 ## Next step
 
