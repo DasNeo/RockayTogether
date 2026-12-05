@@ -82,6 +82,31 @@ the Lua callback, since no trace line was written in run 3). Tracing by hooks is
 (`PAWN_WATCH ctrl=... local=... pawn=... class=... dead=...`). Ctrl+Alt+G and J are unchanged; they
 call functions rather than hook them.
 
+### Run 5, guest (0.17.4): Ctrl+Alt+G respawns the guest, but the game swaps the host
+
+Harbour turf war (Tile 24), 20 soldiers, 12 enemies.
+
+| Time (UTC) | Log | Seen in game |
+|---|---|---|
+| 15:39:14 | host pawn → new `..._Player_C_2147434624`; guest pawn unchanged | guest died; the **host** swapped, pink arms |
+| 15:39:22 | Ctrl+Alt+G: `SwapToNextPlayer(guest)`, guest pawn → new `..._2147433708` within 1 s | guest got up where they died, same equipment, pink arms |
+| 15:40:11 | Ctrl+Alt+G again: guest pawn unchanged | guest died a second time |
+| 15:40:19 | both pawns nil | host couldn't move |
+
+What it means:
+- **The game's own swap after a death goes to the host's controller**, not the dead player's. The
+  host loses a soldier and jumps into it whenever the guest dies.
+- **`SwapToNextPlayer(guest controller)` works** for a remote player: the guest gets a new pawn.
+  Whether that consumed a soldier, and where the pawn spawns, isn't clear yet (the guest saw no move).
+- The second Ctrl+Alt+G did nothing and the mission stopped 8 s later; possibly out of soldiers that
+  can be swapped into (`Heisters.SpawnAmount` is 6 at a time), not confirmed.
+- `pawn_dead` uses `IsDead()`, which isn't available: every pawn shows dead=false.
+- No ModKit blueprint calls `SwapToNextPlayer` or implements `OnWarzonePlayerSwapRequested`; the
+  caller that picks the host is in cooked game content only. Hooks on the swap path crash the game.
+
+Timebox reached.
+
 ## Next step
 
-Guest run: the guest dies, wait for `PAWN_WATCH` to show their pawn gone or dead, then Ctrl+Alt+G.
+Decide: read the cooked blueprint that picks the controller (needs FModel), or accept a manual or
+automated Ctrl+Alt+G for the MVP and live with the host being swapped too.
