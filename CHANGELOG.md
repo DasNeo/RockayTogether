@@ -1,5 +1,11 @@
 # Changelog
 
+## Experiment 013 — turf-war defence (2026-12-05)
+
+- RockayBridge 0.18.3: the guard and pawn watch keep object paths, not objects, and look them up on
+  each check (013 guest run 2 crashed on a destroyed cached controller at mission start).
+  [013](docs/experiments/013-turf-defence.md)
+
 ## Experiment 012 — guest respawn in turf wars (2026-12-05)
 
 - RockayBridge 0.17.0: traces the turf-war swap path (`SWAP_TRACE`), Ctrl+Alt+G swaps dead guests

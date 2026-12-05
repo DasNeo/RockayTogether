@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.18.2-mvp"
+local VERSION = "0.18.3-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -1009,7 +1009,33 @@ end
 local GUARD_MS = 1800
 local guard_done = {}
 local guard_busy = false
+-- 0.18.3: the cache holds object paths, not objects. A cached controller destroyed between two
+-- refreshes (the guest's lobby controller once they finish loading) crashed the game in UE4SS
+-- UObjectBase::IsA (013 guest run 2). StaticFindObject finds only objects that still exist.
 local guard_cache = { gm = nil, remotes = {}, me = nil }
+local function opath(o)
+    local ok, n = pcall(function() return o:GetFullName() end)
+    if not ok or type(n) ~= "string" then return nil end
+    return n:match("^%S+%s+(.+)$")
+end
+local function resolve(path)
+    if path == nil then return nil end
+    local o = nil
+    pcall(function() o = StaticFindObject(path) end)
+    if valid(o) then return o end
+    return nil
+end
+local function cached(kind)
+    if kind == "remotes" then
+        local out = {}
+        for _, path in ipairs(guard_cache.remotes) do
+            local o = resolve(path)
+            if o then out[#out + 1] = o end
+        end
+        return out
+    end
+    return resolve(guard_cache[kind])
+end
 local guard_self = false  -- Ctrl+Alt+K: solo test, guard the host's own next death the same way
 local function script_manager_holder()
     local cands = {}
@@ -1049,6 +1075,7 @@ end
 local function guard_guest(pc, pawn)
     local holder, sm = script_manager_holder()
     if not holder then log("GUARD no ScriptManagerInstance holder; host will be swapped"); return end
+    local holder_path, sm_path, pc_path = opath(holder), opath(sm), opath(pc)
     local ok, now = set_sm(holder, nil)
     log("GUARD guest died " .. ctrl_info(pc) .. " holder=" .. oname(holder) .. " sm=" .. oname(sm)
         .. " cleared=" .. tostring(ok) .. " now=" .. (valid(now) and oname(now) or "nil"))
@@ -1057,12 +1084,14 @@ local function guard_guest(pc, pawn)
     -- The SCM froze the host (SetIgnoreMoveInput) when the OnDeath fired; lift it now, not after the
     -- guard window (guest run, 0.18.1: host frozen until the guest respawned). Again at restore.
     if pc ~= nil and is_local(pc) ~= "true" then
-        local host = guard_cache.me or local_pc()
+        local host = cached("me") or local_pc()
         if host then try("GUARD unfreeze", function() host:ResetIgnoreMoveInput() end) end
     end
     ExecuteWithDelay(GUARD_MS, function()
         ExecuteInGameThread(function()
             guard_busy = false
+            holder, sm = resolve(holder_path), resolve(sm_path)
+            if not holder or not sm then log("GUARD holder or sm gone, nothing to restore"); return end
             local rok, back = set_sm(holder, sm)
             log("GUARD restored=" .. tostring(rok) .. " sm=" .. (valid(back) and oname(back) or "nil"))
             local host = local_pc()
@@ -1071,10 +1100,14 @@ local function guard_guest(pc, pawn)
                 log("GUARD host " .. ctrl_info(host))
             end
             local gm = game_mode()
-            if gm and valid(back) then
+            pc = resolve(pc_path)
+            if gm and pc and valid(back) then
                 try("GUARD SwapToNextPlayer", function() gm:SwapToNextPlayer(pc) end)
                 ExecuteWithDelay(1500, function()
-                    ExecuteInGameThread(function() log("GUARD after swap " .. ctrl_info(pc)) end)
+                    ExecuteInGameThread(function()
+                        local c = resolve(pc_path)
+                        if c then log("GUARD after swap " .. ctrl_info(c)) end
+                    end)
                 end)
             end
         end)
@@ -1086,10 +1119,12 @@ LoopAsync(2000, function()
     ExecuteInGameThread(function()
         pcall(function()
             local gm = game_mode()
-            guard_cache.gm = gm
+            guard_cache.gm = gm and opath(gm) or nil
             if gm then
-                guard_cache.remotes = remote_players()
-                guard_cache.me = local_pc()
+                local paths = {}
+                for _, pc in ipairs(remote_players()) do paths[#paths + 1] = opath(pc) end
+                guard_cache.remotes = paths
+                guard_cache.me = opath(local_pc())
             else
                 guard_cache.remotes = {}
                 guard_cache.me = nil
@@ -1103,10 +1138,10 @@ LoopAsync(200, function()
     if #guard_cache.remotes == 0 and not guard_self then return false end
     ExecuteInGameThread(function()
         pcall(function()
-            if guard_busy or not valid(guard_cache.gm) then return end
-            local watch = {}
-            for _, pc in ipairs(guard_cache.remotes) do watch[#watch + 1] = pc end
-            if guard_self and guard_cache.me then watch[#watch + 1] = guard_cache.me end
+            if guard_busy or not cached("gm") then return end
+            local watch = cached("remotes")
+            local me = guard_self and cached("me") or nil
+            if me then watch[#watch + 1] = me end
             for _, pc in ipairs(watch) do
                 local pawn = nil
                 pcall(function() pawn = pc.Pawn end)
@@ -1263,9 +1298,9 @@ LoopAsync(1000, function()
         pcall(function()
             -- 0.18.1: the guard's 2 s cache instead of two object scans a second.
             if guard_cache.gm == nil then return end
-            local pcs = {}
-            for _, pc in ipairs(guard_cache.remotes) do pcs[#pcs + 1] = pc end
-            if guard_cache.me then pcs[#pcs + 1] = guard_cache.me end
+            local pcs = cached("remotes")
+            local me = cached("me")
+            if me then pcs[#pcs + 1] = me end
             for _, pc in ipairs(pcs) do
                 if valid(pc) then
                     local pawn = nil
