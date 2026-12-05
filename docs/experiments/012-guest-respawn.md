@@ -73,7 +73,8 @@ crash, was the canal one (Tile 6). 0.17.3 runs without any swap hooks to tell th
 
 ### Run 4, solo (0.17.3): no crash
 
-Same harbour turf war, no swap hooks: no crash on death. Any of the swap-path hooks crashes the game
+Same harbour turf war, no swap hooks: no crash on death. The host swapped into a soldier, and the
+first-person arms were pink (so pink arms happen solo too, not only with a guest). Any of the swap-path hooks crashes the game
 when the host dies, even the game mode's alone (probably UE4SS's hook on these native functions, not
 the Lua callback, since no trace line was written in run 3). Tracing by hooks is dropped.
 
