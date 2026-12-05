@@ -13,8 +13,21 @@
 --                  then HandleAllQueuedMapEvents (the city map's own new-job animation queue)
 --   Ctrl+Shift+F11 clean reload: RemoveJob all jobs, swap edited.sav, Load finance/jobs/goals,
 --                  queue every job on the map, play the queue
+--   Ctrl+Shift+F12 full mirror (0.4.0, experiment 009): F11 plus Load on every other campaign
+--                  manager, then every UI event whose name ends in "Updated"
+--   Ctrl+Shift+F8  (0.4.0) Load the event manager (story graphs) alone, after F12
+--   Ctrl+Shift+F3  (0.4.1) log signatures: UI events with parameters, every manager Load, and the
+--                  function names of the city map and war manager
+--   Ctrl+Shift+F5  (0.4.1) cycle the F12 variant: full / no city map Load / no war Load / no tile refresh
+-- 0.4.2: F12 also removes the turf wars before the swap (the city map Load re-attached them as
+--        duplicates), calls the goal Load without an argument, redraws heat through the city map
+--        and sends the army counts from edited.txt; the blanket UI-event loop is gone.
+-- 0.4.3: goals reload through the goal manager custom event Initialize(StartUpMode), which runs
+--        Load and PrepareHiddenGoals; Load itself returns a TMap that UE4SS cannot take.
+-- 0.4.4: Initialize appended the loaded goals to the old ones (both shown). F12 now removes each
+--        old goal story graph (Remove And Reset GoalGraphBy Goal Ref) and empties CurrentGoals first.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.3.0"
+local VERSION = "0.4.4"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -297,6 +310,220 @@ local function reload_clean()
     end)
 end
 
+-- 0.4.0: full mirror. Manager order follows the save file. The event manager (story graphs)
+-- is left to F8 so a hang there does not hide the other results.
+local MANAGERS = {
+    "BP_BlackmarketManagerComponent_C", "BP_CrewManagerComponent_C", "BP_DailyManagerComponent_C",
+    "BP_PlayerManagerComponent_C", "BP_GoalManagerComponent_C", "BP_RandEventManagerComponent_C",
+    "BP_CityMapComponent_C", "BP_WarManagerComponent_C", "BP_HeatManagerComponent_C",
+    "BP_BossLevelComponent_C", "BP_StashManagerComponent_C",
+}
+
+local function ui_events_all()
+    local u = ui()
+    if not u then log("UI no UIEvents component"); return end
+    local names = {}
+    pcall(function()
+        u:GetClass():ForEachFunction(function(f)
+            names[#names + 1] = f:GetFName():ToString()
+        end)
+    end)
+    table.sort(names)
+    log("UI functions: " .. table.concat(names, ", "))
+    for _, n in ipairs(names) do
+        if n:find("Updated$") or n:find("Changed$") then
+            try("UI " .. n, function() u[n](u) end)
+        end
+    end
+end
+
+local function more_state(tag)
+    local p, h, c = first_live("BP_PlayerManagerComponent_C"), first_live("BP_HeatManagerComponent_C"),
+        first_live("BP_CrewManagerComponent_C")
+    local army, heat, crew = "?", "?", "?"
+    pcall(function() army = tostring(p.Army) end)
+    pcall(function() heat = tostring(h.HeatState) end)
+    pcall(function() crew = tostring(#c.UniqueCrewHeisters) end)
+    log(tag .. " army=" .. army .. " heatState=" .. heat .. " uniqueCrew=" .. crew)
+end
+
+local function params(f)
+    local list = {}
+    pcall(function()
+        f:ForEachProperty(function(p)
+            list[#list + 1] = p:GetFName():ToString() .. ":" .. p:GetClass():GetFName():ToString()
+        end)
+    end)
+    return list
+end
+
+local function find_fn(obj, name)
+    local found = nil
+    pcall(function()
+        local cls = obj:GetClass()
+        while found == nil and cls and cls:IsValid() do
+            cls:ForEachFunction(function(f)
+                if f:GetFName():ToString() == name then found = f end
+            end)
+            cls = cls:GetSuperStruct()
+        end
+    end)
+    return found
+end
+
+local function fn_names(obj)
+    local names = {}
+    pcall(function()
+        obj:GetClass():ForEachFunction(function(f)
+            local p = params(f)
+            names[#names + 1] = f:GetFName():ToString() .. (#p > 0 and "(" .. table.concat(p, ",") .. ")" or "")
+        end)
+    end)
+    table.sort(names)
+    return names
+end
+
+local function signatures()
+    local u = ui()
+    if u then
+        for _, line in ipairs(fn_names(u)) do
+            if line:find("%(") then log("SIG UI " .. line) end
+        end
+    end
+    for _, cls in ipairs({ "BP_GoalManagerComponent_C", "BP_EventManagerComponent_C", "BP_WarManagerComponent_C",
+        "BP_CityMapComponent_C", "BP_HeatManagerComponent_C" }) do
+        local c = first_live(cls)
+        if c then
+            local f = find_fn(c, "Load")
+            log("SIG " .. cls .. " Load(" .. (f and table.concat(params(f), ",") or "not found") .. ")")
+        end
+    end
+    for _, cls in ipairs({ "BP_CityMapComponent_C", "BP_WarManagerComponent_C" }) do
+        local c = first_live(cls)
+        if c then log("SIG " .. cls .. " functions: " .. table.concat(fn_names(c), ", ")) end
+    end
+end
+
+local VARIANTS = { "full", "no CityMap Load", "no War Load", "no RefreshAllTiles" }
+local variant = 1
+local function next_variant()
+    variant = variant % #VARIANTS + 1
+    log("F12 variant now " .. variant .. " " .. VARIANTS[variant])
+end
+
+local function turf_wars()
+    local list = {}
+    pcall(function()
+        jm().TurfWarsOnMap:ForEach(function(_, e)
+            local j = e:get()
+            if valid(j) then list[#list + 1] = j end
+        end)
+    end)
+    return list
+end
+
+local function sidecar()
+    local t = {}
+    local f = io.open(DIR .. "edited.txt", "r")
+    if not f then return t end
+    for line in f:lines() do
+        local k, v = line:match("^(%w+)%s*=%s*(-?%d+)")
+        if k then t[k] = tonumber(v) end
+    end
+    f:close()
+    return t
+end
+
+local function redraw_hud()
+    local map = first_live("BP_CityMap_C")
+    if map then try("F12 UpdateHeatAndInvestigation", function() map:UpdateHeatAndInvestigation() end) end
+    local side, u = sidecar(), ui()
+    if u and side.army then
+        try("F12 PlayersArmyAmountUpdated", function() u:PlayersArmyAmountUpdated(side.army, side.availableArmy or 0) end)
+        log("F12 army counts sent " .. side.army .. "/" .. tostring(side.availableArmy))
+    end
+end
+
+local function goal_count(g)
+    local n = 0
+    pcall(function() n = #g.CurrentGoals end)
+    return n
+end
+
+local function clear_goals()
+    local g = first_live("BP_GoalManagerComponent_C")
+    if not g then log("F12 no goal manager"); return end
+    local old = {}
+    pcall(function()
+        g.CurrentGoals:ForEach(function(_, e)
+            local x = e:get()
+            if valid(x) then old[#old + 1] = x end
+        end)
+    end)
+    for _, x in ipairs(old) do
+        try("F12 reset goal graph " .. cname(x), function() g["Remove And Reset GoalGraphBy Goal Ref"](g, x) end)
+    end
+    try("F12 empty CurrentGoals", function() g.CurrentGoals:Empty() end)
+    log("F12 goals cleared " .. #old .. " -> " .. goal_count(g))
+end
+
+local function mirror_all()
+    local mode = startup_mode()
+    if mode == nil then log("F12 LoadFromSaveFile enum value not found, abort"); return end
+    local m, cm = jm(), first_live("BP_CityMapComponent_C")
+    if not m or not cm then log("F12 need job manager and city map component"); return end
+    state("F12_BEFORE"); more_state("F12_BEFORE")
+    for _, j in ipairs(money_jobs()) do
+        try("F12 RemoveJob " .. job_id(j), function() m:RemoveJob(j) end)
+    end
+    local tw = turf_wars()
+    for _, j in ipairs(tw) do
+        try("F12 RemoveJob turf " .. job_id(j), function() m:RemoveJob(j) end)
+    end
+    log("F12 removed " .. #tw .. " turf wars, left " .. #turf_wars())
+    clear_goals()
+    if not swap_file() or not clear_cache() then return end
+    try("F12 finance Load", function() fin():Load(mode) end)
+    try("F12 jobs Load", function() m:Load(mode) end)
+    log("F12 variant " .. VARIANTS[variant])
+    for _, cls in ipairs(MANAGERS) do
+        local c = first_live(cls)
+        if (variant == 2 and cls == "BP_CityMapComponent_C") or (variant == 3 and cls == "BP_WarManagerComponent_C") then
+            log("F12 skip " .. cls)
+        elseif not c then
+            log("F12 " .. cls .. " not found")
+        elseif try("F12 Load " .. cls, function()
+            if cls == "BP_GoalManagerComponent_C" then c:Initialize(mode) else c:Load(mode) end
+        end) then
+            log("F12 Load " .. cls .. " ok")
+        end
+    end
+    local n = 0
+    for _, j in ipairs(money_jobs()) do
+        try("F12 JobAdded " .. job_id(j), function() cm:JobAdded(j) end)
+        n = n + 1
+    end
+    log("F12 queued " .. n .. " jobs")
+    ui_refresh()
+    pcall(function() ui():CrewUpdated() end)
+    redraw_hud()
+    log("F12 turf wars after load " .. #turf_wars() .. ", goals " .. goal_count(first_live("BP_GoalManagerComponent_C")))
+    try("F12 HandleAllQueuedMapEvents", function() cm:HandleAllQueuedMapEvents() end)
+    ExecuteWithDelay(3000, function()
+        ExecuteInGameThread(function()
+            if variant ~= 4 then try("F12 RefreshAllTiles", function() cm:RefreshAllTiles() end) end
+            state("F12_AFTER"); more_state("F12_AFTER")
+        end)
+    end)
+end
+
+local function load_events()
+    local mode = startup_mode()
+    local e = first_live("BP_EventManagerComponent_C")
+    if mode == nil or not e then log("F8 need enum and event manager"); return end
+    if try("F8 Load BP_EventManagerComponent_C", function() e:Load(mode) end) then log("F8 event manager Load ok") end
+end
+
 -- keys -----------------------------------------------------------------------------------
 local function bind(key, label, fn)
     RegisterKeyBind(key, mods, function()
@@ -308,13 +535,14 @@ local function bind(key, label, fn)
 end
 bind(Key.F1, "F1 state", function() state("F1") end)
 bind(Key.F2, "F2 cash event", cash_event)
-bind(Key.F3, "F3 cash raw", cash_raw)
+bind(Key.F3, "F3 signatures", signatures)
 bind(Key.F4, "F4 ui refresh", function() ui_refresh(); state("F4") end)
-bind(Key.F5, "F5 remove job", job_remove)
+bind(Key.F5, "F5 next F12 variant", next_variant)
 bind(Key.F6, "F6 add job", job_add)
 bind(Key.F9, "F9 complete job", job_complete)
 bind(Key.F7, "F7 swap+manager reload", reload_managers)
-bind(Key.F8, "F8 swap+full init", reload_all)
+bind(Key.F8, "F8 event manager Load", load_events)
 bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
+bind(Key.F12, "F12 full mirror", mirror_all)
 log("BOOT RockayLiveSync " .. VERSION .. " saves=" .. SAVES)
