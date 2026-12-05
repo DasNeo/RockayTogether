@@ -56,3 +56,11 @@ No C++ needed unless the swap is called for the guest and still doesn't take.
   `SwapPlayerWithBotController`, `SwapPlayer`. Guest run 2 (no hooks) had no crash on death.
 
 0.17.1 hooks only native functions and the Ctrl+Alt+G fallback targets `HeistersBackup` pawns.
+
+### Run 2, solo (0.17.1): same crash
+
+`SWAP_TRACE SwitchToDeathCamera` for the host's pawn, then the crash. Still hooked: the character's
+`SwitchToDeathCamera` (native event), `NotifyDeathCameraEnded`, `Server_HandleSpectating` (RPC),
+`HandleSpectating`, and the controller's `Server_PossessSpectatedBot` (RPC) and
+`TryPossessSpectatedBot`. 0.17.2 keeps only the host-side game mode and swapper hooks. If it still
+crashes, the next run goes without any swap hooks (0.16.0 had none and no crash on death).

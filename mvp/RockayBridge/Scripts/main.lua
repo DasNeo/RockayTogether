@@ -4,7 +4,7 @@
 -- Turf wars (0.15.0): press H on the turf war's soldier screen.
 -- Experiment 012: Ctrl+Alt+G swaps dead guests into a soldier, Ctrl+Alt+J lists pawns.
 -- Keys (Ctrl+Alt): H host co-op, C back to the campaign now, F5 state, F6 force apply.
-local VERSION = "0.17.1-mvp"
+local VERSION = "0.17.2-mvp"
 local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
 local JOBMAP_OK, JOBMAP = pcall(require, "jobmap")
 if not JOBMAP_OK or type(JOBMAP) ~= "table" then JOBMAP = {} end
@@ -909,7 +909,9 @@ local function swap_trace(ctx, name, a, b)
 end
 -- Native functions only (exec thunk in the editor DLLs). 0.17.0 also hooked the blueprint events
 -- OnWarzonePlayerSwapRequested, SwapPlayerForBotWhileDead, SwapPlayerWithBotController and SwapPlayer
--- (no native body); the game crashed right after the host's death camera started.
+-- (no native body); the game crashed right after the host's death camera started. 0.17.1 still
+-- crashed there with the character/controller hooks (native events, RPCs); 0.17.2 keeps only the
+-- host-side game mode and swapper functions.
 local SWAP_TRACE_PATHS = {
     "/Script/Payback.PaybackGameModeBase:SwapToNextPlayer",
     "/Script/Payback.PaybackGameModeBase:SwapPlayerFromDeadPlayer",
@@ -917,12 +919,6 @@ local SWAP_TRACE_PATHS = {
     "/Script/Payback.PaybackGameModeBase:SpectateNextPlayer",
     "/Script/Payback.PaybackGameModeBase:SwapHeisters",
     "/Script/Payback.PaybackPlayerSwapper:ForceSwapToPawn",
-    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:SwitchToDeathCamera",
-    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:NotifyDeathCameraEnded",
-    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:Server_HandleSpectating",
-    "/Script/BF_FrameworkGame.IGS_PlayerCharacter:HandleSpectating",
-    "/Script/BF_FrameworkGame.IGS_PlayerControllerRoot:Server_PossessSpectatedBot",
-    "/Script/BF_FrameworkGame.IGS_PlayerControllerRoot:TryPossessSpectatedBot",
 }
 
 local function game_mode()
