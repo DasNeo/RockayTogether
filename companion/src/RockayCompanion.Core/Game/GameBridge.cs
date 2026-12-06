@@ -42,9 +42,24 @@ public sealed class GameBridge
             }
             return new DeliveryResult(Installed: true, Seq: null);
         }
+        // The mirror redraws the top bar's soldier counts from edited.txt; the player manager's
+        // Army can't be read back from Lua (experiment 009), so take them from the host's career.
+        (int Army, int Available)? army = null;
+        string? armyError = null;
+        try
+        {
+            army = CareerSave.ReadArmy(career);
+            GamePaths.WriteAtomic(Path.Combine(_modDir, "edited.txt"), System.Text.Encoding.ASCII.GetBytes(
+                $"army={army.Value.Army}\navailableArmy={army.Value.Available}\n"));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException
+                                       or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            armyError = ex.Message;
+        }
         var seq = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
         GamePaths.WriteAtomic(CommandPath, System.Text.Encoding.ASCII.GetBytes($"seq={seq}\nop=mirror\n"));
-        return new DeliveryResult(Installed: false, Seq: seq);
+        return new DeliveryResult(Installed: false, Seq: seq, army, armyError);
     }
 
     public Ack? ReadAck()
@@ -77,6 +92,10 @@ public sealed class GameBridge
     }
 }
 
-public sealed record DeliveryResult(bool Installed, string? Seq);
+public sealed record DeliveryResult(
+    bool Installed,
+    string? Seq,
+    (int Army, int Available)? Army = null,
+    string? ArmyError = null);
 
 public sealed record Ack(string Seq, bool Ok);

@@ -179,6 +179,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             else
             {
                 AddLog($"Mirror requested (seq {result.Seq}); it runs once the campaign map is open.");
+                AddLog(result.Army is { } a
+                    ? $"Soldiers from the host: {a.Army} (available {a.Available})."
+                    : $"Soldier counts not read ({result.ArmyError}); the top bar keeps the old ones.");
                 _pendingSeq = result.Seq;
             }
         }
