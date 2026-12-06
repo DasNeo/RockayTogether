@@ -844,7 +844,7 @@ end
 
 local function join_test()
     local code = (read_kv(BRIDGE .. "join-test.txt").code or ""):upper()
-    if code == "" then log("JOINTEST no code in companion\join-test.txt"); return end
+    if code == "" then log("JOINTEST no code in companion/join-test.txt"); return end
     local scr = code_screen()
     if not scr then log("JOINTEST no UMG_LobbyCodeScreen_C instance"); return end
     hook_for_probe(scr)

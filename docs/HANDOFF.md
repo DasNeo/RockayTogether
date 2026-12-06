@@ -78,5 +78,11 @@ $runtime = Get-Content .local/handoff-runtime.json -Raw | ConvertFrom-Json
 & $runtime.python -B tools/test_poc01.py
 ```
 
-The second runs the Phase 0 probe's mocks. Tests are optional for experiment code. See
+```powershell
+$runtime = Get-Content .local/handoff-runtime.json -Raw | ConvertFrom-Json
+& $runtime.python -B tools/check-lua.py
+```
+
+The second runs the Phase 0 probe's mocks; the third compile-checks the mod scripts (run it before
+every install). Tests are optional for experiment code. See
 [development](development.md).

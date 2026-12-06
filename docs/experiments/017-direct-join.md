@@ -54,3 +54,9 @@ RockayBridge's Ctrl+Alt+C the same way; it worked in 016 only with RockayBridge 
 `companionjoin-test.txt` (`BZGG9H`, stale on purpose) into the field and calls
 `TryJoinServerWithLobbyCode` without opening the screen. `OnSessionNotFound` then shows the scripted
 call reaches the search, solo.
+
+### Run 3 (0.7.1-probe): not run, script did not load
+
+`luaL_loadfile` rejected `main.lua:847` (an invalid `j` escape in a log string), so the mod never
+started and both Ctrl+Shift+B presses did nothing. Fixed; `tools/check-lua.py` now compile-checks
+every mod script with Lua 5.4 (Lupa from `.local/python`) and caught the old file.
