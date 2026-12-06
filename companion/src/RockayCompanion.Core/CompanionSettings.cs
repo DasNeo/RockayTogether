@@ -11,7 +11,7 @@ public sealed class CompanionSettings
     public string SessionCode { get; set; } = "";
     public string SaveDir { get; set; } = GamePaths.DefaultSaveDir;
     public string ModDir { get; set; } =
-        @"C:\Program Files (x86)\Steam\steamapps\common\Crime Boss Rockay City\CrimeBoss\Binaries\Win64\Mods\RockayLiveSync";
+        @"C:\Program Files (x86)\Steam\steamapps\common\CrimeBossRockayCity\CrimeBoss\Binaries\Win64\Mods\RockayLiveSync";
 
     private static string FilePath => Path.Combine(GamePaths.StateDir, "settings.json");
 
