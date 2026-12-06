@@ -1,6 +1,47 @@
-# POC installation and rollback — Steam / Windows
+# Installation and rollback — Steam / Windows
 
-**Current update** — `0.0.3-poc03.5` is installed with **sixteen** Lua files
+Updated 2026-12-06.
+
+## MVP mods and companion (current)
+
+Close the game and back up the saves
+(`%USERPROFILE%\Saved Games\CrimeBoss\Steam\Saved\SaveGames`) first.
+
+1. UE4SS-CB 3.0.1 Patch 4 must be installed in `<WIN64>`
+   (`steamapps\common\CrimeBossRockayCity\CrimeBoss\Binaries\Win64`).
+2. Copy each mod folder from `mvp/` to `<WIN64>\Mods\`, keeping its `Scripts\`
+   folder: `RockayBridge` (host), `RockayLiveSync` (guest; the host may also
+   run it), `RockayStoryProbe` (experiments only).
+3. Enable each with a `<ModName> : 1` line in `<WIN64>\Mods\mods.txt`.
+4. Start the game and check `<WIN64>\UE4SS.log` for each mod's `BOOT` line
+   with the expected version.
+5. Companion: build it with `dotnet build companion/RockayCompanion.slnx`
+   (.NET 10 SDK) and run `RockayCompanion.exe` from the app's output folder.
+   The guest's RockayLiveSync folder defaults to the Steam path above.
+
+### Guest PC (a friend, no .NET SDK)
+
+1. Steps 1–4 above with only `RockayLiveSync` (0.5.0 or later).
+2. The host runs `.\tools\publish-companion.ps1` and sends the friend
+   `.local\companion-publish\RockayCompanion.exe` (about 10 MB) privately. The
+   friend installs the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
+   once. `-SelfContained` makes an exe that needs no runtime, at roughly 140 MB.
+3. Network: on Start, the host's log lists the addresses guests can use (LAN,
+   Tailscale, public). Over the internet either both PCs join the same
+   [Tailscale](https://tailscale.com/) network and the guest uses the host's
+   100.x address, or the host forwards TCP port 27777 on the router and gives
+   the guest the public IP. Windows asks the host once to allow the companion
+   through the firewall; allow it.
+
+Rollback: set the mod's line to `: 0` (or delete its folder) and restore the
+save backup. The companion's Restore button (or its next start, after a crash)
+puts the guest's own career back; close the game first.
+
+## Phase 0 probe (history)
+
+The rest of this file records how the read-only probe was installed.
+
+**Last probe update** — `0.0.3-poc03.5` was installed with **sixteen** Lua files
 in `Mods\RockayTogetherPOC01\Scripts`. Source and installed hashes match
 `.local/deployments/poc03-launch-context-installed.json`. F8 captures the
 campaign selection. F9 captures lobby configuration and can report private

@@ -93,7 +93,7 @@ whether a deferred window ran and what its guarded roots exposed. Use positive
 delivery or an explicit coverage gap to choose any next observation target.
 Keep approach A open until evidence establishes whether the campaign world
 supports native hosting and remote participation. Then apply the fallback order
-in [POC_PLAN.md](../../POC_PLAN.md#poc-03--multiplayer-mission-launch).
+in [POC_PLAN.md](../archive/phase0-2026-11-30/POC_PLAN.md#poc-03--multiplayer-mission-launch).
 
 ### Offline follow-up candidates
 

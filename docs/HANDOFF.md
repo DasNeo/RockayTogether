@@ -1,58 +1,79 @@
 # Rockay Together handoff
 
-Updated 2026-12-05.
+Updated 2026-12-06. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md),
+see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
-**Current step:** issue #8, turf wars ([010](experiments/010-turf-wars.md), RockayBridge 0.18.9): a turf war won in a quickplay lobby applies (the tile changes hands),
-and with [011](experiments/011-turf-start-data.md) the fight works too: patching the start
-struct's tiers and gang in place at level load spawns enemies, allies and the captain. The values now
-come from the campaign (gang, tiers) and the soldier screen (soldiers, enemies); the mission matches the
-screen, and the bridge charges the sending cost and keeps the sent soldiers busy. RockayBridge 0.15.3
-does all of it from Ctrl+Alt+H on the soldier screen (round 10 passed; the map follows the mission ID). The first guest run found that no guest could join a
-Ctrl+Alt+H lobby (missing `?listen`, fixed in 0.16.0; press Play once after starting the game). Guest run 2 passed: the guest joined and the turf war played; a dead guest never respawns and respawned arms are pink (native warzone swap). Next: [012](experiments/012-guest-respawn.md), guest respawn: Ctrl+Alt+G respawns the guest. FModel shows why the game swaps the host: the turf war's script manager (`SCM_WRZ_Attack`) binds every player's death and downed events but always swaps (or kills) the local player. RockayBridge 0.18.2 works around it without hooks: on a guest death it hides the script manager for 1.8 s, then swaps the guest itself. Guest run passed with 0.18.1 (five guest deaths, host never moved); 0.18.2 also lifts the host's short freeze, to check at the next guest session. Open: pink arms after a swap, slight lag. [013](experiments/013-turf-defence.md): turf-war defence passed solo and with a guest; a guest attack crashed on a stale cached controller, fixed in RockayBridge 0.18.3 (retest: guest respawned with their loadout, no host freeze, but the host stayed invulnerable: the attack script's 2 s spawn protection only clears the last spawned player; confirmed with 0.18.5's log and Ctrl+Alt+V; RockayBridge 0.18.7 clears it together with the game's own clear: guest run passed). The 5 s fallback stays although it also overrides the script's end-of-mission protection. Open: the host takes an ally's weapons on respawn while the guest keeps their loadout (parked in #8: reading a soldier's weapons from Lua failed twice, 0.18.8/0.18.9). Open in #8: pink arms, slight lag, turf-war cost vs vanilla, unmapped jobs.
-Issue #2, guest mirror ([009](experiments/009-full-mirror.md), `mvp/RockayLiveSync` 0.4.4, merged in PR #17):
-a whole swapped career mirrors in place (Ctrl+Shift+F12): cash, jobs, day, crew, stash, tiles,
-turf wars, heat, army and goals. Open: running story plotlines are unverified, and the army
-counts must come from the host.
-Issue #1 is done as far as testable (RockayBridge 0.12.0, [008](experiments/008-story-results.md)).
-MVP passed (Steps 1-2), see [DECISION.md](DECISION.md). The campaign map updates live without a reload ([006](experiments/006-live-map-refresh.md), `mvp/RockayLiveSync` 0.3.0); 009 extends it to the other managers. Story missions
-work solo through the same bridge ([004 results](experiments/004-story-missions-results.md));
-next is a 4-heister story job with a guest. Bridge mod: `mvp/RockayBridge` 0.18.9 (Ctrl+Alt+H host, also on a turf war's soldier screen; C back to campaign);
-story probe: `mvp/RockayStoryProbe` 0.4.0 (Ctrl+Alt+F7/F10/F11, F5 turf patch variant).
-Saves are unencrypted zlib-compressed JSON with no account binding found
-([005](experiments/005-save-portability.md)); an edited, re-encoded career
-loads in game. Guest copy test pending.
-ModKit research (menus, save reload, story graphs): [modkit-campaign-coop.md](modkit-campaign-coop.md).
+**Current step:** issue #3, companion ([014](experiments/014-companion.md), branch
+`feature/3-companion`): the solo guest-side game check passed (live mirror, live update, restore);
+next is the host side with a real job, then a two-PC run.
+
+## By issue
+
+- **#3, companion** ([014](experiments/014-companion.md)): `companion/` WPF app (0.1.0) and
+  RockayLiveSync 0.5.0. Direct TCP host → guest career transport (up to three guests), guest
+  swap journal and restore, file bridge into the F12 mirror. 18 tests; the solo guest-side
+  game check passed (cash mirrored live twice, soldier counts from the host in 0.2.0, own
+  career restored hash for hash). Next: host
+  side with a real job, then a two-PC run.
+- **#8, turf wars** ([010](experiments/010-turf-wars.md) to [013](experiments/013-turf-defence.md),
+  RockayBridge 0.18.9): attack and defence work solo and with a guest. Ctrl+Alt+H on the
+  soldier screen launches the lobby; the start data (gang, tiers, soldiers, enemies) comes from
+  the campaign and is patched at level load; the bridge charges the sending cost. Guest deaths
+  respawn the guest (0.18.2+), and spawn invulnerability is cleared (0.18.7, 5 s fallback kept).
+  Open, not blocking: the host takes an ally's weapons on respawn (reading a soldier's weapons
+  from Lua failed in 0.18.8 and 0.18.9, parked), pink arms after a swap, slight lag, turf-war
+  cost vs vanilla, 185 unmapped jobs.
+- **#2, guest mirror** ([009](experiments/009-full-mirror.md), merged in PR #17): Ctrl+Shift+F12
+  mirrors a whole swapped career in place: cash, jobs, day, crew, stash, tiles, turf wars, heat,
+  army and goals. Open: running story plotlines are unverified; the army counts must come from
+  the host.
+- **#1, story missions** ([004](experiments/004-story-missions-results.md),
+  [008](experiments/008-story-results.md)): done as far as testable. Untested: a 4-heister story
+  job with a guest.
+- Saves are unencrypted zlib-compressed JSON with no account binding found
+  ([005](experiments/005-save-portability.md)); an edited, re-encoded career loads in game.
+
 What is left for seamless co-op, with a suggested order and open decisions:
-[roadmap issue #14](https://github.com/DasNeo/RockayTogether/issues/14).
+[roadmap issue #14](https://github.com/DasNeo/RockayTogether/issues/14). ModKit research
+(menus, save reload, story graphs): [modkit-campaign-coop.md](modkit-campaign-coop.md).
 
 ## Resume
 
-1. Read [POC_PLAN.md](../POC_PLAN.md) and [AGENTS.md](../AGENTS.md).
+1. Read this file and [AGENTS.md](../AGENTS.md).
 2. Read the latest note in `docs/experiments/` and continue from its next step.
 
 ## Setup
 
 - Steam 25106786, UE4SS-CB 3.0.1 Patch 4 (d935b5b), Lua 5.4.
-- `<WIN64>` is `CrimeBoss\Binaries\Win64` inside the Steam game folder.
-  Mods live in `<WIN64>\Mods\`; the log is `<WIN64>\UE4SS.log`.
-- Installed read-only probe: `0.0.3-poc03.5`, source in
-  [poc/01_runtime_access](../poc/01_runtime_access/RockayTogetherPOC01/Scripts/).
-  Ctrl+Alt+F8 captures campaign preparation; Ctrl+Alt+F9 captures the
-  quickplay lobby.
-- Saves: `%USERPROFILE%\Saved Games\CrimeBoss`. Verified backup with one
-  pending Gas Station job: `.local/backups/pre-poc03-launch-context-2026-11-30/`.
-  Restore it to reset an experiment.
+- `<WIN64>` is `CrimeBoss\Binaries\Win64` inside the Steam game folder
+  (`steamapps\common\CrimeBossRockayCity`). Mods live in `<WIN64>\Mods\`; the log is
+  `<WIN64>\UE4SS.log`. Install steps: [installation](installation.md).
+- Mods:
+  - `mvp/RockayBridge` 0.18.9 (host): Ctrl+Alt+H hosts the matching quickplay lobby, also on
+    a turf war's soldier screen; C goes back to the campaign.
+  - `mvp/RockayLiveSync` 0.5.0 (guest): Ctrl+Shift+F12 full mirror; runs it on its own when the
+    companion asks.
+  - `mvp/RockayStoryProbe` 0.4.0: Ctrl+Alt+F7/F10/F11, F5 turf patch variant.
+  - `poc/01_runtime_access` `0.0.3-poc03.5`: Phase 0 read-only probe (Ctrl+Alt+F8 campaign
+    preparation, Ctrl+Alt+F9 quickplay lobby). Reuse for reads only.
+- Saves: `%USERPROFILE%\Saved Games\CrimeBoss\Steam\Saved\SaveGames`. Backups are in
+  `.local/backups/`, one folder per experiment; the `post-012-*` ones carry `SHA256SUMS`.
+  Make a fresh backup before each experiment and restore it to reset.
 - Gas Station IDs: campaign `BP_mm_ROB_GasStation_DowntownCenter_MissionID_C`,
   quickplay `BP_Quick_mm_ROB_GasStation_DowntownCenter_1_MissionID_C`
   (Missions → Small Jobs → Shops).
-- Known issue: script hooks registered before campaign travel failed to
-  unregister. Register hooks after travel, or accept it for the MVP.
+- Known issue: BP hooks re-register after map reloads and stack up (RockayBridge debounces).
 
 ## Checks
+
+```powershell
+dotnet test companion/RockayCompanion.slnx
+```
 
 ```powershell
 $runtime = Get-Content .local/handoff-runtime.json -Raw | ConvertFrom-Json
 & $runtime.python -B tools/test_poc01.py
 ```
 
-Optional for experiment code. See [development](development.md).
+The second runs the Phase 0 probe's mocks. Tests are optional for experiment code. See
+[development](development.md).

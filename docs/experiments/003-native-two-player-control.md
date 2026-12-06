@@ -52,4 +52,4 @@ run with the recorded campaign data where available.
 A successful run validates native two-player quickplay as a control.
 The PoC03 acceptance run still requires a private mission launched from
 the selected campaign descriptor. Normal quickplay can change the
-quickplay profile. [PoC03 gate](../../POC_PLAN.md#poc-03--multiplayer-mission-launch)
+quickplay profile. [PoC03 gate](../archive/phase0-2026-11-30/POC_PLAN.md#poc-03--multiplayer-mission-launch)

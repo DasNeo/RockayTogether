@@ -1,12 +1,37 @@
-# Phase 0 architecture and decisions
+# Architecture
 
-The feasibility path is a manual handoff between native campaign selection,
-private quickplay and Baker’s Battle Continue. The next integration question is
-whether a real host result is available before native transfer cleanup and can
-be associated with the original campaign job. Keep the working diagnostics
-as experiment tools. Production adapters, state machines, networking and UI
-follow the playable feasibility gate.
-[PoC milestones](../POC_PLAN.md#experiment-sequence)
+Updated 2026-12-06. Experiment code, not production architecture.
+
+## Current shape (MVP and after)
+
+Campaign missions run standalone, so every job is played as its stock quickplay
+counterpart in an Invite Only lobby and the result is bridged back.
+
+- **Host: `mvp/RockayBridge`** (UE4SS Lua). From a campaign job's preparation or
+  a turf war's soldier screen, Ctrl+Alt+H opens the matching quickplay lobby
+  (`jobmap.lua` maps campaign to quickplay mission IDs; story and turf-war start
+  data are patched at level load). It captures the win from the quickplay
+  debrief and, back on the map, applies it through
+  `BP_JobManagerComponent.ProcessReturnedFromFpsData` with a success payload,
+  crediting the payout separately. In turf wars it also respawns guests and
+  clears stuck spawn invulnerability. [DECISION](DECISION.md),
+  [007](experiments/007-straight-back-to-campaign.md),
+  [010](experiments/010-turf-wars.md) to [013](experiments/013-turf-defence.md)
+- **Guest: `mvp/RockayLiveSync`** (UE4SS Lua). Swaps in the host's career and
+  reloads every campaign manager in place (Ctrl+Shift+F12), so the guest's
+  map mirrors the host's. [009](experiments/009-full-mirror.md)
+- **Both: `companion/`** (.NET 10 WPF). The host's companion watches the career
+  file and sends it over TCP; each guest's companion backs up the guest's own
+  career, hands the host's to RockayLiveSync (or the save slot when the game is
+  closed) and restores the guest's afterwards. [014](experiments/014-companion.md),
+  [protocol](protocol.md)
+
+## Phase 0 (history)
+
+The feasibility path was a manual handoff between native campaign selection,
+private quickplay and Baker’s Battle Continue. The rest of this file records
+the Phase 0 diagnostics and decisions.
+[Phase 0 milestones](archive/phase0-2026-11-30/POC_PLAN.md#experiment-sequence)
 
 ## Existing diagnostics and historical decisions
 

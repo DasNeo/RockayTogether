@@ -34,7 +34,7 @@
   selected job and native lobby definitions. The [gas station pair](001-gas-station-lobby-results.md)
   is available as a known input for comparing future live descriptors.
 - Acceptance: repeated read-only structured snapshots identify a standard
-  mission, campaign and crew with sufficient launch parameters. See [POC_PLAN](../../POC_PLAN.md#poc-02--campaign-data-access).
+  mission, campaign and crew with sufficient launch parameters. See [POC_PLAN](../archive/phase0-2026-11-30/POC_PLAN.md#poc-02--campaign-data-access).
 
 ## Acceptance
 

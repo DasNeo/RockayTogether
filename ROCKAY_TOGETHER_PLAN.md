@@ -1,7 +1,9 @@
 # Rockay Together — Campaign Co-op Mod
 
-**Status** — Fast MVP first. This roadmap applies only after the MVP in
-[POC_PLAN.md](POC_PLAN.md) passes. The previous version is
+**Status** — The MVP in [POC_PLAN.md](POC_PLAN.md) passed on 2026-11-30
+([DECISION](docs/DECISION.md)); this roadmap now applies. Current work and its
+order are tracked in [roadmap issue #14](https://github.com/DasNeo/RockayTogether/issues/14)
+and [docs/HANDOFF.md](docs/HANDOFF.md). The previous version is
 [archived](docs/archive/phase0-2026-11-30/ROCKAY_TOGETHER_PLAN.md).
 **Target:** Crime Boss: Rockay City, Steam, Windows PC.
 
@@ -88,8 +90,8 @@ Include schema version, session ID and revision as applicable. Validate sender i
 
 ## 3. Production implementation milestones
 
-These are release targets. Use the PoC plan to sequence current experiments.
-[PoC experiment sequence](POC_PLAN.md#experiment-sequence)
+These are release targets. Current work is sequenced by GitHub issue (see [roadmap issue #14](https://github.com/DasNeo/RockayTogether/issues/14) and [docs/HANDOFF.md](docs/HANDOFF.md)).
+[Phase 0 experiment sequence](docs/archive/phase0-2026-11-30/POC_PLAN.md#experiment-sequence)
 
 | Version | Deliverable | Multiplayer tester |
 |---|---|---|

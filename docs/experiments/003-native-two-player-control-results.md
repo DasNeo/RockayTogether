@@ -50,4 +50,4 @@ backup. The comparison covers paths and bytes.
 This establishes a two-player native control for the exact counterpart.
 PoC03 still requires a private mission launched from the selected
 campaign descriptor, with differences and outcome recorded.
-[PoC03 gate](../../POC_PLAN.md#poc-03--multiplayer-mission-launch)
+[PoC03 gate](../archive/phase0-2026-11-30/POC_PLAN.md#poc-03--multiplayer-mission-launch)

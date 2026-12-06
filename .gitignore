@@ -18,3 +18,13 @@ __pycache__/
 **/SaveGames/
 **/CXXHeaderDump/
 **/UHTHeaderDump/
+
+# .NET build output (companion)
+**/bin/
+**/obj/
+.vs/
+*.user
+TestResults/
+
+# IDE settings
+.idea/
