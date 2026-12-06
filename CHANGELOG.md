@@ -4,8 +4,9 @@
 
 - Relay 0.1.0 (`companion/src/RockayCompanion.Relay`, SignalR): pairs a host and up to three
   guests by session code so nobody needs an open port; `tools/deploy-relay.ps1` (Azure F1).
-  [015](docs/experiments/015-relay.md) Solo game check through a local relay passed; hosting
-  undecided (not Azure for now).
+  [015](docs/experiments/015-relay.md) Solo game check through a local relay passed.
+- Relay 0.1.1: rate limit per forwarded client IP behind a local tunnel;
+  `tools/run-relay-tunnel.ps1` runs it behind a Cloudflare Tunnel (hosting decision, not Azure).
 - Rockay Together Companion 0.3.0: Online (relay, default) / Direct; the relay assigns the code.
 
 ## Experiment 014 — companion (2026-12-06)

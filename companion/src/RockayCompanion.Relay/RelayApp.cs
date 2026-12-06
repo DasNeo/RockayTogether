@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using RockayCompanion.Core.Net;
 
 namespace RockayCompanion.Relay;
@@ -18,6 +19,11 @@ public static class RelayApp
             o.MaximumReceiveMessageSize = RelayProtocol.MaxCareerBytes * 2;
             o.EnableDetailedErrors = false;
         });
+        // Behind a tunnel or reverse proxy every request comes from the proxy; take the client IP
+        // from X-Forwarded-For. Only loopback proxies are trusted (the default), so a client that
+        // reaches the relay directly cannot pick its own rate-limit bucket.
+        builder.Services.Configure<ForwardedHeadersOptions>(o =>
+            o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -27,6 +33,7 @@ public static class RelayApp
         });
 
         var app = builder.Build();
+        app.UseForwardedHeaders();
         app.UseRateLimiter();
         app.MapGet("/", (SessionRegistry s) => $"Rockay Together relay. Open sessions: {s.Count}.");
         app.MapHub<SessionHub>(RelayProtocol.HubPath).RequireRateLimiting("connect");

@@ -38,10 +38,28 @@ Close the game and back up the saves
 
 ### Relay (maintainer, once)
 
-The relay isn't hosted yet, so **Online** needs a relay address under Settings. For a local test:
-`dotnet publish companion/src/RockayCompanion.Relay -c Release -o .local/relay-publish`, then in
-that folder `dotnet RockayCompanion.Relay.dll --urls http://127.0.0.1:5238`, and set the relay
-address to `http://127.0.0.1:5238`.
+The relay runs on the maintainer's PC behind a Cloudflare Tunnel: `cloudflared` connects out to
+Cloudflare, which gives the relay a public HTTPS address. No port forwarding, works behind DS-Lite.
+The relay is only reachable while that PC runs it.
+
+1. Install `cloudflared` once: `winget install Cloudflare.cloudflared`, then open a new console.
+2. Run `.	oolsun-relay-tunnel.ps1`. It publishes the relay, starts it in its own window on
+   `http://127.0.0.1:5238`, then opens a **quick tunnel** and prints an
+   `https://<words>.trycloudflare.com` address. Ctrl+C stops the tunnel and the relay.
+3. Put that address into the companion (Settings > Relay address) on the host and every guest.
+   A quick tunnel gets a new address on every start and needs no Cloudflare account.
+4. Wait a few seconds after the address appears before the first use: a lookup made before
+   Cloudflare publishes the name gets cached as "no such host" by some routers (seen on a
+   FritzBox) for a while.
+
+A fixed address needs a free Cloudflare account and a domain on Cloudflare DNS:
+`cloudflared tunnel login`, `cloudflared tunnel create relay`,
+`cloudflared tunnel route dns relay relay.<your-domain>`, then
+`.	oolsun-relay-tunnel.ps1 -TunnelName relay`; the relay address is
+`https://relay.<your-domain>`, and it can become the companion's default.
+
+For a test on one PC without the tunnel, set the relay address to `http://127.0.0.1:5238` and run
+`dotnet RockayCompanion.Relay.dll --urls http://127.0.0.1:5238` in `.local/relay-publish`.
 
 Azure (optional; the subscription needs pay-as-you-go after the trial): install the Azure CLI (`winget install Microsoft.AzureCLI`), run `az login`,
 then `.\tools\deploy-relay.ps1`. It creates an App Service Free (F1) Linux app,

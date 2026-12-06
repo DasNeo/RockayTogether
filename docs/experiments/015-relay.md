@@ -56,9 +56,25 @@ The maintainer also closed the guest window mid-session and rejoined: the game l
 150/96 mirror at the rejoin. The journal from the first join stayed active while the game ran, so
 the backup was not overwritten and the final restore still gave back the guest's own career.
 
+## Cloudflare Tunnel (2026-12-06)
+
+Hosting decision (maintainer): run the relay on the maintainer's PC behind a Cloudflare Tunnel.
+GitHub Pages was ruled out (static files only).
+
+- Relay 0.1.1 takes the client IP from `X-Forwarded-For` when the request comes from a loopback
+  proxy (`cloudflared`), so the 30-connects-per-minute limit stays per player instead of one
+  shared bucket. Test added (45 pass).
+- `tools/run-relay-tunnel.ps1`: publishes and starts the relay, then a quick tunnel or a named one.
+- `cloudflared` 2026.12.0 installed via winget.
+- Check through a quick tunnel (`*.trycloudflare.com`, Frankfurt edge), relay clients from this PC:
+  code, lower-case join, late-join career (600 KB) and a live career (900 KB) arrived byte for byte,
+  2.3 s in all.
+- Snag: the first lookup of the new name came before Cloudflare had published it; the FritzBox
+  cached "no such host" for the IPv4 record while 1.1.1.1 answered. A fresh tunnel, used a few
+  seconds later, resolved fine.
+
 ## Next
 
-1. Pick a host for the relay (not Azure for now). Anything that runs an ASP.NET Core app with
-   WebSockets over HTTPS works; then set the companion's default relay address.
+1. Optional: a fixed address (named tunnel on a domain), then make it the companion's default.
 2. Friend session: two PCs on different networks, Online, no router changes. Include the host side
    with a real job (one send per save), moved here from PR #20.

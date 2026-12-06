@@ -243,4 +243,25 @@ public sealed class RelayTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(extra.StartAsync);
         Assert.Contains("full", ex.Message);
     }
+
+    [Fact]
+    public async Task Behind_a_local_tunnel_the_connect_limit_counts_per_forwarded_client()
+    {
+        using var http = new HttpClient { BaseAddress = _url };
+        async Task<System.Net.HttpStatusCode> NegotiateAs(string client)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, RelayProtocol.HubPath + "/negotiate?negotiateVersion=1");
+            request.Headers.Add("X-Forwarded-For", client);
+            using var response = await http.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        for (var i = 0; i < RelayApp.ConnectsPerMinute; i++)
+        {
+            Assert.Equal(System.Net.HttpStatusCode.OK, await NegotiateAs("203.0.113.7"));
+        }
+
+        Assert.Equal(System.Net.HttpStatusCode.TooManyRequests, await NegotiateAs("203.0.113.7"));
+        Assert.Equal(System.Net.HttpStatusCode.OK, await NegotiateAs("198.51.100.20"));
+    }
 }
