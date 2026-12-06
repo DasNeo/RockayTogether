@@ -51,7 +51,7 @@ public sealed class SwapJournal
                 entries.Add(new JournalEntry(name, null));
             }
         }
-        var journal = new Journal(DateTimeOffset.Now, entries);
+        var journal = new Journal(DateTimeOffset.Now, entries, _saveDir);
         // Written last: only a complete backup counts as an active swap.
         GamePaths.WriteAtomic(_journalPath, JsonSerializer.SerializeToUtf8Bytes(journal));
     }
@@ -65,9 +65,12 @@ public sealed class SwapJournal
         }
         var journal = JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(_journalPath))
                       ?? throw new InvalidDataException("Empty swap journal.");
+        // Restore where the backup came from, whatever folder the caller has now; journals from
+        // 0.1.0 have no folder and use the caller's.
+        var saveDir = journal.SaveDir ?? _saveDir;
         foreach (var entry in journal.Files)
         {
-            var target = Path.Combine(_saveDir, entry.Name);
+            var target = Path.Combine(saveDir, entry.Name);
             var backup = Path.Combine(_backupDir, entry.Name);
             if (entry.Sha256 is null)
             {
@@ -96,5 +99,5 @@ public sealed class SwapJournal
 
     private sealed record JournalEntry(string Name, string? Sha256);
 
-    private sealed record Journal(DateTimeOffset Created, List<JournalEntry> Files);
+    private sealed record Journal(DateTimeOffset Created, List<JournalEntry> Files, string? SaveDir = null);
 }

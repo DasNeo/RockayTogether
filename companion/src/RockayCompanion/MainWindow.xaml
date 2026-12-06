@@ -50,7 +50,7 @@
 
                 <Expander Header="Folders" Margin="0,12,0,0" IsEnabled="{Binding IsIdle}">
                     <StackPanel Margin="0,8,0,0">
-                        <TextBox materialDesign:HintAssist.Hint="Career save folder"
+                        <TextBox materialDesign:HintAssist.Hint="Career save folder (for the selected mode)"
                                  Text="{Binding SaveDir, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource MaterialDesignOutlinedTextBox}" />
                         <TextBox Margin="0,12,0,0" materialDesign:HintAssist.Hint="RockayLiveSync mod folder (guest)"

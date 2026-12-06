@@ -76,6 +76,25 @@ public class SwapJournalTests
     }
 
     [Fact]
+    public void Restore_goes_to_the_backed_up_folder_even_if_the_caller_now_names_another()
+    {
+        using var tmp = new TempDir();
+        var real = tmp.Sub("real-saves");
+        var other = tmp.Sub("other-saves");
+        var state = tmp.Sub("state");
+        File.WriteAllText(Career(real), "guest");
+        File.WriteAllText(Career(other), "fake host");
+        new SwapJournal(real, state).Begin();
+        File.WriteAllText(Career(real), "host");
+
+        // e.g. the folder field was changed between Join and Restore
+        new SwapJournal(other, state).Restore();
+
+        Assert.Equal("guest", File.ReadAllText(Career(real)));
+        Assert.Equal("fake host", File.ReadAllText(Career(other)));
+    }
+
+    [Fact]
     public void A_damaged_backup_is_not_restored_and_the_journal_stays()
     {
         using var tmp = new TempDir();

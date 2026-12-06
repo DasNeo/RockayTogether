@@ -9,7 +9,10 @@ public sealed class CompanionSettings
     public string HostAddress { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 27777;
     public string SessionCode { get; set; } = "";
-    public string SaveDir { get; set; } = GamePaths.DefaultSaveDir;
+    // Separate per mode, so a host and a guest copy on one PC (the solo test) do not overwrite
+    // each other's folder through the shared settings file.
+    public string HostSaveDir { get; set; } = GamePaths.DefaultSaveDir;
+    public string GuestSaveDir { get; set; } = GamePaths.DefaultSaveDir;
     public string ModDir { get; set; } =
         @"C:\Program Files (x86)\Steam\steamapps\common\CrimeBossRockayCity\CrimeBoss\Binaries\Win64\Mods\RockayLiveSync";
 

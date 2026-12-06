@@ -32,7 +32,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         HostAddress = s.HostAddress;
         Port = s.Port;
         SessionCode = string.IsNullOrWhiteSpace(s.SessionCode) ? NewSessionCode() : s.SessionCode;
-        SaveDir = s.SaveDir;
+        HostSaveDir = s.HostSaveDir;
+        GuestSaveDir = s.GuestSaveDir;
         ModDir = s.ModDir;
 
         _poll = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Poll(), _dispatcher);
@@ -48,7 +49,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<string> Log { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGuest))]
+    [NotifyPropertyChangedFor(nameof(IsGuest), nameof(SaveDir))]
     public partial bool IsHost { get; set; }
 
     public bool IsGuest
@@ -60,7 +61,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] public partial string HostAddress { get; set; } = "";
     [ObservableProperty] public partial int Port { get; set; }
     [ObservableProperty] public partial string SessionCode { get; set; } = "";
-    [ObservableProperty] public partial string SaveDir { get; set; } = "";
+    [ObservableProperty] public partial string HostSaveDir { get; set; } = "";
+    [ObservableProperty] public partial string GuestSaveDir { get; set; } = "";
+
+    /// <summary>The save folder of the selected mode; what the Folders field edits.</summary>
+    public string SaveDir
+    {
+        get => IsHost ? HostSaveDir : GuestSaveDir;
+        set
+        {
+            if (IsHost) HostSaveDir = value; else GuestSaveDir = value;
+            OnPropertyChanged();
+        }
+    }
     [ObservableProperty] public partial string ModDir { get; set; } = "";
     [ObservableProperty] public partial string Status { get; set; } = "Idle";
     [ObservableProperty] public partial bool IsGameRunning { get; set; }
@@ -124,7 +137,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             PeerText = $"{count}/{HostLink.MaxGuests} guests";
         });
         _host.Start();
-        _watcher = new CareerWatcher(SaveDir);
+        _watcher = new CareerWatcher(HostSaveDir);
         _watcher.Log += AddLog;
         _watcher.CareerChanged += data => _ = _host.SendCareerAsync(data);
         _watcher.Start();
@@ -133,8 +146,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private async Task StartGuestAsync()
     {
-        _journal = new SwapJournal(SaveDir, GamePaths.StateDir);
-        _bridge = new GameBridge(ModDir, SaveDir, GamePaths.IsGameRunning);
+        _journal = new SwapJournal(GuestSaveDir, GamePaths.StateDir);
+        _bridge = new GameBridge(ModDir, GuestSaveDir, GamePaths.IsGameRunning);
         if (!Directory.Exists(ModDir))
         {
             throw new DirectoryNotFoundException($"RockayLiveSync mod folder not found: {ModDir}");
@@ -216,7 +229,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         try
         {
-            new SwapJournal(SaveDir, GamePaths.StateDir).Restore();
+            new SwapJournal(GuestSaveDir, GamePaths.StateDir).Restore();
             _restoreWhenGameCloses = false;
             AddLog("Your own career is restored.");
         }
@@ -230,7 +243,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void Poll()
     {
         IsGameRunning = GamePaths.IsGameRunning();
-        IsSwapActive = new SwapJournal(SaveDir, GamePaths.StateDir).IsActive;
+        IsSwapActive = new SwapJournal(GuestSaveDir, GamePaths.StateDir).IsActive;
         if (_restoreWhenGameCloses && !IsGameRunning && !IsRunning)
         {
             RestoreCore();
@@ -248,7 +261,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         HostAddress = HostAddress,
         Port = Port,
         SessionCode = SessionCode,
-        SaveDir = SaveDir,
+        HostSaveDir = HostSaveDir,
+        GuestSaveDir = GuestSaveDir,
         ModDir = ModDir,
     }.Save();
 
