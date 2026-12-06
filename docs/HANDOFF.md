@@ -5,9 +5,10 @@ see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
 **Current step:** issue #3, relay ([015](experiments/015-relay.md), branch `feature/3-relay`;
 the companion, 014, is merged via PR #20): co-op by session code without port forwarding. The solo
-game check through a local relay passed, and the relay runs over a Cloudflare Tunnel from the
-maintainer's PC (`tools/run-relay-tunnel.ps1`); next is a two-PC friend run that also covers the
-host side with a real job.
+check and the two-PC friend run passed (relay on the maintainer's PC behind a Cloudflare quick
+tunnel, `tools/run-relay-tunnel.ps1`; host played a real job, one send, guest updated and restored).
+Next: merge PR #21, then pick the next item from the roadmap (#14); a fixed relay address needs a
+domain.
 
 ## By issue
 

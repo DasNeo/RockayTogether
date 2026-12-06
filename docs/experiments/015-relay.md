@@ -73,8 +73,24 @@ GitHub Pages was ruled out (static files only).
   cached "no such host" for the IPv4 record while 1.1.1.1 answered. A fresh tunnel, used a few
   seconds later, resolved fine.
 
+## Friend run (2026-12-06): passed
+
+Two PCs on different networks, default router settings, relay on the maintainer's PC behind a
+quick tunnel (`tools/run-relay-tunnel.ps1`, Frankfurt edge). Host on the maintainer's real career,
+guest a friend with companion 0.3.0 (published exe) and RockayLiveSync 0.5.0. Reported by the
+maintainer as passed, step for step:
+
+- The guest joined by code; the guest's map mirrored the host's career live, chip 1/3 guests.
+- Host side with a real job: after the job, one "Career changed" and one "Sent career … to 1
+  guest(s)", and the guest's map updated.
+- Host stopped first, the guest was told the session ended; after Stop and quitting the game the
+  guest's own career was restored.
+
+This meets the pass condition above and closes the two points moved here from PR #20.
+
 ## Next
 
-1. Optional: a fixed address (named tunnel on a domain), then make it the companion's default.
-2. Friend session: two PCs on different networks, Online, no router changes. Include the host side
-   with a real job (one send per save), moved here from PR #20.
+1. Optional: a fixed relay address (a domain on Cloudflare plus the dashboard tunnel
+   `rockaytogether`, already created), then make it the companion's default. Until then the host
+   sends the quick-tunnel address with the code.
+2. Back to the roadmap (issue #14) for what comes after the campaign map sync.

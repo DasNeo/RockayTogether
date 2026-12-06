@@ -7,6 +7,7 @@
   [015](docs/experiments/015-relay.md) Solo game check through a local relay passed.
 - Relay 0.1.1: rate limit per forwarded client IP behind a local tunnel;
   `tools/run-relay-tunnel.ps1` runs it behind a Cloudflare Tunnel (hosting decision, not Azure).
+  Two-PC friend run through the tunnel passed, including a real job on the host.
 - Rockay Together Companion 0.3.0: Online (relay, default) / Direct; the relay assigns the code.
 
 ## Experiment 014 — companion (2026-12-06)
