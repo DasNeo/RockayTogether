@@ -1,0 +1,126 @@
+# Publish the mods and the companion as a GitHub release. Start it by hand:
+# Actions > Publish > Run workflow (or `gh workflow run publish.yml`).
+# Leave the tag empty for an automatic one: vYYYY.MM.DD.N (UTC date, N counts releases that day).
+# Component versions come from the source and are listed in the release notes.
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag; leave empty for vYYYY.MM.DD.N"
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Mark as pre-release"
+        type: boolean
+        default: true
+      draft:
+        description: "Create as draft (publish it by hand on GitHub)"
+        type: boolean
+        default: false
+      self_contained:
+        description: "Also attach a self-contained companion exe (~140 MB, needs no .NET runtime)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          # Draft releases have no git tag yet, so check both releases and tags.
+          $taken = @(gh release list --limit 1000 --json tagName --jq ".[].tagName")
+          $taken += git ls-remote --tags origin | ForEach-Object { ($_ -split "refs/tags/")[1] -replace "\^\{\}$", "" }
+          $tag = "$env:INPUT_TAG".Trim()
+          if (-not $tag) {
+              $day = "v" + [DateTime]::UtcNow.ToString("yyyy.MM.dd")
+              $n = 1
+              while ($taken -contains "$day.$n") { $n++ }
+              $tag = "$day.$n"
+          } elseif ($taken -contains $tag) {
+              throw "Tag $tag already exists."
+          }
+          Write-Host "Release tag: $tag"
+          "TAG=$tag" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test companion
+        run: dotnet test companion/RockayCompanion.slnx -c Release
+
+      - name: Publish companion
+        run: |
+          .\tools\publish-companion.ps1
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item .local\companion-publish\RockayCompanion.exe dist\RockayCompanion.exe
+
+      - name: Publish companion (self-contained)
+        if: ${{ inputs.self_contained }}
+        run: |
+          .\tools\publish-companion.ps1 -SelfContained
+          Copy-Item .local\companion-publish\RockayCompanion.exe dist\RockayCompanion-self-contained.exe
+
+      - name: Package mods
+        run: |
+          # Zip root is Mods\, so it extracts straight into <WIN64>.
+          $stage = ".local\mods-stage\Mods"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          foreach ($mod in "RockayBridge", "RockayLiveSync") {
+              Copy-Item "mvp\$mod" "$stage\$mod" -Recurse
+          }
+          Compress-Archive -Path $stage -DestinationPath dist\RockayTogether-mods.zip -Force
+
+      - name: Write release notes
+        run: |
+          function Get-LuaVersion($mod) {
+              $m = Select-String -Path "mvp\$mod\Scripts\main.lua" -Pattern 'local VERSION = "([^"]+)"' | Select-Object -First 1
+              if (-not $m) { throw "No VERSION in $mod" }
+              $m.Matches[0].Groups[1].Value
+          }
+          [xml]$proj = Get-Content companion\src\RockayCompanion\RockayCompanion.csproj
+          $companion = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          $notes = @"
+          | Component | Version |
+          |---|---|
+          | Rockay Together Companion | $companion |
+          | RockayBridge (host mod) | $(Get-LuaVersion RockayBridge) |
+          | RockayLiveSync (guest mod) | $(Get-LuaVersion RockayLiveSync) |
+
+          **Files**
+          - ``RockayTogether-mods.zip``: extract into ``CrimeBoss\Binaries\Win64`` (UE4SS-CB 3.0.1 Patch 4 required), then enable each mod in ``Mods\mods.txt``.
+          - ``RockayCompanion.exe``: needs the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+          Back up your saves first. See [installation](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/docs/installation.md).
+          "@
+          $notes | Set-Content dist\NOTES.md -Encoding utf8
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem dist -Exclude NOTES.md | ForEach-Object FullName
+          $flags = @("--target", "${{ github.sha }}", "--title", "Rockay Together $env:TAG", "--notes-file", "dist\NOTES.md", "--generate-notes")
+          if ("${{ inputs.prerelease }}" -eq "true") { $flags += "--prerelease" }
+          if ("${{ inputs.draft }}" -eq "true") { $flags += "--draft" }
+          gh release create $env:TAG @files @flags
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }

@@ -22,7 +22,9 @@ Close the game and back up the saves
 ### Guest PC (a friend, no .NET SDK)
 
 1. Steps 1–4 above with only `RockayLiveSync` (0.5.0 or later).
-2. The host runs `.\tools\publish-companion.ps1` and sends the friend
+2. Either download `RockayCompanion.exe` and `RockayTogether-mods.zip` from a GitHub release
+   (made by the manual **Publish** workflow: Actions > Publish > Run workflow; the tag defaults to vYYYY.MM.DD.N), or
+   the host runs `.\tools\publish-companion.ps1` and sends the friend
    `.local\companion-publish\RockayCompanion.exe` (about 10 MB) privately. The
    friend installs the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
    once. `-SelfContained` makes an exe that needs no runtime, at roughly 140 MB.
