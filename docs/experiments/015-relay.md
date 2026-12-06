@@ -52,8 +52,9 @@ on the real career (25 / 25, 179,030). Passed:
 - Host stopped first, then the guest; after quitting the game the guest's own career was back, hash
   for hash against the companion's backup, and the swap journal was gone.
 
-The game log shows two 150/96 mirrors before the 25/25 one where the walkthrough expects one.
-Harmless (mirroring the same career again changes nothing); not looked into.
+The maintainer also closed the guest window mid-session and rejoined: the game log shows a second
+150/96 mirror at the rejoin. The journal from the first join stayed active while the game ran, so
+the backup was not overwritten and the final restore still gave back the guest's own career.
 
 ## Next
 
