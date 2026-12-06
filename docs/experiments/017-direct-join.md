@@ -38,3 +38,19 @@ were answered by RockayBridge's Ctrl+Alt+J (`SWAP_DUMP`), not the probe's Ctrl+S
 binding the same key, RockayBridge's handler took it despite different modifiers. The probe moved
 to Ctrl+Shift+N, which no mod uses. RockayLiveSync's Ctrl+Shift+C (guest return) overlaps
 RockayBridge's Ctrl+Alt+C the same way; it worked in 016 only with RockayBridge off.
+
+### Run 2 (0.7.0-probe, Ctrl+Shift+N): PASS for the probe
+
+- Lobby code on screen `3YHFMT`; the probe read `InviteCode=3YHFMT` from both
+  `BP_MultiplayerGameInstance_C` and `BP_GameState_QuickplayMenu_C`. The host's code is readable.
+- The code field is `UMG_LobbyCodeWidget_C` (`IGS_LobbyCodeWidget`, property `LobbyCode`, functions
+  `SetChars`, `ClearAllChars`, `RebuildChars`, `OnCodeTextChanged`) in `UMG_LobbyCodeScreen_C`, which
+  belongs to the game instance and exists before the screen is opened.
+- Confirm with the old code `BZGG9H` ran `IsCodeCompleted`, `SetSearchingLobbyState`,
+  `TryJoinServerWithLobbyCode`, and 4 s later `OnSessionNotFound` (that lobby was gone). A live code
+  would go on to `OnSessionFound` and `JoinToLobby`.
+
+0.7.1-probe: Ctrl+Shift+B logs the parameters of those functions, writes the code from
+`companionjoin-test.txt` (`BZGG9H`, stale on purpose) into the field and calls
+`TryJoinServerWithLobbyCode` without opening the screen. `OnSessionNotFound` then shows the scripted
+call reaches the search, solo.

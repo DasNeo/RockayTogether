@@ -46,7 +46,12 @@
 --        IGS_LobbyCodeWidget with its class, outers and owning screen, and hooks the owning screen's
 --        code/join/lobby functions so the log shows which one runs when a code is submitted.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.7.0-probe"
+-- 0.7.1-probe: the code screen is UMG_LobbyCodeScreen_C on the game instance; Confirm runs
+--        IsCodeCompleted, SetSearchingLobbyState, TryJoinServerWithLobbyCode, then OnSessionNotFound or
+--        OnSessionFound/JoinToLobby (017 run 2). Ctrl+Shift+B logs those functions' parameters,
+--        puts the code from companion\join-test.txt into the screen's code field and calls
+--        TryJoinServerWithLobbyCode, without opening the screen.
+local VERSION = "0.7.1-probe"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -815,6 +820,54 @@ local function lobby_probe()
     end
 end
 
+local function code_screen()
+    return first_live("UMG_LobbyCodeScreen_C")
+end
+
+local function screen_signatures(scr)
+    for _, name in ipairs({ "TryJoinServerWithLobbyCode", "IsCodeCompleted", "SetSearchingLobbyState", "JoinToLobby",
+        "OnSessionFound", "OnSessionNotFound", "OnJoin" }) do
+        local fn = find_fn(scr, name)
+        log("PROBE sig " .. name .. "(" .. (fn and table.concat(params(fn), ", ") or "not found") .. ")")
+    end
+    local w = nil
+    pcall(function() w = scr.UMG_LobbyCodeWidget end)
+    if valid(w) then
+        for _, name in ipairs({ "SetChars", "ClearAllChars", "RebuildChars", "OnCodeTextChanged" }) do
+            local fn = find_fn(w, name)
+            log("PROBE sig widget " .. name .. "(" .. (fn and table.concat(params(fn), ", ") or "not found") .. ")")
+        end
+    else
+        log("PROBE screen has no UMG_LobbyCodeWidget property")
+    end
+end
+
+local function join_test()
+    local code = (read_kv(BRIDGE .. "join-test.txt").code or ""):upper()
+    if code == "" then log("JOINTEST no code in companion\join-test.txt"); return end
+    local scr = code_screen()
+    if not scr then log("JOINTEST no UMG_LobbyCodeScreen_C instance"); return end
+    hook_for_probe(scr)
+    screen_signatures(scr)
+    local w = nil
+    pcall(function() w = scr.UMG_LobbyCodeWidget end)
+    if not valid(w) then log("JOINTEST no code widget"); return end
+    local set = try("JOINTEST set LobbyCode", function() w.LobbyCode = code end)
+    local now = "?"
+    pcall(function() now = str(w.LobbyCode) end)
+    log("JOINTEST code " .. code .. " set=" .. tostring(set) .. " field now " .. now)
+    local done = false
+    try("JOINTEST IsCodeCompleted", function()
+        local r = scr:IsCodeCompleted()
+        log("JOINTEST IsCodeCompleted -> " .. tostring(r))
+    end)
+    try("JOINTEST TryJoinServerWithLobbyCode", function()
+        scr:TryJoinServerWithLobbyCode()
+        done = true
+    end)
+    log("JOINTEST TryJoinServerWithLobbyCode called=" .. tostring(done) .. "; watch for PROBE_FIRED OnSessionNotFound / OnSessionFound")
+end
+
 -- keys -----------------------------------------------------------------------------------
 local function bind(key, label, fn)
     RegisterKeyBind(key, mods, function()
@@ -838,4 +891,5 @@ bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)
 bind(Key.C, "C guest return", function() guest_return("Ctrl+Shift+C") end)
 bind(Key.N, "N lobby code probe", lobby_probe)
+bind(Key.B, "B join test", join_test)
 log("BOOT RockayLiveSync " .. VERSION .. " saves=" .. SAVES)
