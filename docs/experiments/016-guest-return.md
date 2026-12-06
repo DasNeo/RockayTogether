@@ -57,3 +57,16 @@ while, and a latent `OpenLevel` on a world that is going away does nothing. Own 
 newest player controller), and repeats every 5 s while the last load's context is still alive and
 the map is not up (at most 6 loads, 90 s). Each attempt logs its context and the live player
 controllers.
+
+### Run 3 (0.6.2): PASS (solo)
+
+Continue at 16:28:15, first load at 16:28:17 through the menu widget, `RETURN_OK on the campaign map
+after 1 load(s)` at 16:28:22; the maintainer was on the map 1–2 s after the load screen, no key
+pressed. The log names the cause: the multiplayer menu level has two player controllers,
+`BP_PlayerController_C` (found first) and `BP_MenuController_C`. 0.6.0 and 0.6.1 handed the load
+to the first one, which apparently does not drive the menu, so the load was dropped; by the time
+of Ctrl+Shift+C in run 2 it was gone. RockayBridge uses the same lookup and works, presumably
+because the order differs after a heist hosted with Ctrl+Alt+H; left as is while it works.
+
+Still open for #12: the real case, the guest as a client in the host's lobby (friend session),
+and the restore after this run.
