@@ -38,7 +38,12 @@ Close the game and back up the saves
 
 ### Relay (maintainer, once)
 
-Install the Azure CLI (`winget install Microsoft.AzureCLI`), run `az login`,
+The relay isn't hosted yet, so **Online** needs a relay address under Settings. For a local test:
+`dotnet publish companion/src/RockayCompanion.Relay -c Release -o .local/relay-publish`, then in
+that folder `dotnet RockayCompanion.Relay.dll --urls http://127.0.0.1:5238`, and set the relay
+address to `http://127.0.0.1:5238`.
+
+Azure (optional; the subscription needs pay-as-you-go after the trial): install the Azure CLI (`winget install Microsoft.AzureCLI`), run `az login`,
 then `.\tools\deploy-relay.ps1`. It creates an App Service Free (F1) Linux app,
 deploys the relay and prints its status page. Redeploy with `-SkipCreate`. If
 the app name is taken, pass `-AppName <name>` and set the companion's relay

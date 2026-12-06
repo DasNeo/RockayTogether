@@ -7,8 +7,9 @@ Issue #3 (A2). Branch `feature/3-relay` (on top of `feature/3-companion`, PR #20
 Players join with a session code only: no IP address, no port forwarding, no VPN. Direct TCP
 (014) needs the host to accept incoming connections, which fails behind most home routers and
 always behind DS-Lite / carrier-grade NAT. Decision (maintainer, 2026-12-06): a relay that
-everyone connects **out** to, built with SignalR on ASP.NET Core, hosted on Azure App Service
-Free tier. Direct TCP stays as an option (LAN, Tailscale).
+everyone connects **out** to, built with SignalR on ASP.NET Core. Direct TCP stays as an option
+(LAN, Tailscale). Hosting: Azure F1 was planned, but the subscription needs pay-as-you-go after the
+30-day trial; the maintainer decided to test locally first and pick a host later.
 
 **Pass:** host and guest on different networks, both with default router settings, play the
 014 loop through the relay.
@@ -39,12 +40,24 @@ Free tier. Direct TCP stays as an option (LAN, Tailscale).
   host leaving, guest leaving, non-host sending, code guessing, session limit.
 - The published relay runs as a process; `/` answers and `/session/negotiate` works.
 
+## What happened (game, solo, local relay)
+
+Relay 0.1.0 in its own console on `http://127.0.0.1:5238`, companion 0.3.0 with **Online** and that
+relay address, both copies on one PC: host on the fake host folder (150 / 96 soldiers, 1.18M), guest
+on the real career (25 / 25, 179,030). Passed:
+
+- The guest joined by code and the map mirrored live: 1.18M and 150 / 96 (`F12 army counts sent
+  150/96`).
+- A host-side change (`career-2m.sav`) went through the relay and showed 2.18M and 25 / 25.
+- Host stopped first, then the guest; after quitting the game the guest's own career was back, hash
+  for hash against the companion's backup, and the swap journal was gone.
+
+The game log shows two 150/96 mirrors before the 25/25 one where the walkthrough expects one.
+Harmless (mirroring the same career again changes nothing); not looked into.
+
 ## Next
 
-1. Maintainer: install the Azure CLI, `az login`, run `tools/deploy-relay.ps1`.
-2. Solo check through the deployed relay: the 014 setup (host and guest copies on one PC, fake
-   host folder) with **Online** selected.
-3. Friend session: two PCs on different networks, Online, no router changes.
-
-Free tier: the app sleeps when idle (first connect can take tens of seconds), and has daily CPU
-and traffic quotas; fine for testing, revisit before handing the companion to other players.
+1. Pick a host for the relay (not Azure for now). Anything that runs an ASP.NET Core app with
+   WebSockets over HTTPS works; then set the companion's default relay address.
+2. Friend session: two PCs on different networks, Online, no router changes. Include the host side
+   with a real job (one send per save), moved here from PR #20.

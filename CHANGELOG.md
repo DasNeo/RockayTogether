@@ -4,7 +4,8 @@
 
 - Relay 0.1.0 (`companion/src/RockayCompanion.Relay`, SignalR): pairs a host and up to three
   guests by session code so nobody needs an open port; `tools/deploy-relay.ps1` (Azure F1).
-  [015](docs/experiments/015-relay.md)
+  [015](docs/experiments/015-relay.md) Solo game check through a local relay passed; hosting
+  undecided (not Azure for now).
 - Rockay Together Companion 0.3.0: Online (relay, default) / Direct; the relay assigns the code.
 
 ## Experiment 014 — companion (2026-12-06)

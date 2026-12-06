@@ -3,11 +3,10 @@
 Updated 2026-12-06. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md),
 see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
-**Current step:** issue #3, companion ([014](experiments/014-companion.md), branch
-`feature/3-companion`): the solo guest-side game check passed (live mirror, live update, restore);
-next is the host side with a real job, then a two-PC run. In parallel, the relay
-([015](experiments/015-relay.md), branch `feature/3-relay`): co-op by session code without port
-forwarding; built and tested locally, waiting for the Azure deploy (`tools/deploy-relay.ps1`).
+**Current step:** issue #3, relay ([015](experiments/015-relay.md), branch `feature/3-relay`;
+the companion, 014, is merged via PR #20): co-op by session code without port forwarding. The solo
+game check through a local relay passed; next is choosing where to host the relay, then a two-PC
+friend run that also covers the host side with a real job.
 
 ## By issue
 
