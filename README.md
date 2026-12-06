@@ -27,4 +27,11 @@ disposable campaign. [MVP plan](POC_PLAN.md)
 Steam build 25106786, UE4SS-CB 3.0.1 Patch 4 (d935b5b), Lua 5.4. The installed
 read-only probe is `0.0.3-poc03.5`. Details in [installation](docs/installation.md).
 
-No public release or license has been chosen. Keep raw logs, saves and dumps local.
+## License
+
+The original code and docs are under the [MIT License](LICENSE). Crime Boss:
+Rockay City and its assets, names and mission identifiers belong to their
+owners and are not covered by it; this is an unofficial fan project. UE4SS
+and other dependencies keep their own licenses.
+
+No packaged release yet. Keep raw logs, saves and dumps local.
