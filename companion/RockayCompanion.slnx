@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RockayCompanion.Core/RockayCompanion.Core.csproj" />
+    <Project Path="src/RockayCompanion/RockayCompanion.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RockayCompanion.Tests/RockayCompanion.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -26,8 +26,12 @@
 --        Load and PrepareHiddenGoals; Load itself returns a TMap that UE4SS cannot take.
 -- 0.4.4: Initialize appended the loaded goals to the old ones (both shown). F12 now removes each
 --        old goal story graph (Remove And Reset GoalGraphBy Goal Ref) and empties CurrentGoals first.
+-- 0.5.0: companion bridge (issue #3). Every second the mod reads companion\command.txt; a new
+--        "op=mirror" with an unseen seq runs the F12 mirror once the campaign map has been up for
+--        5 s, then writes companion\ack.txt (seq, ok). The seq found at boot counts as done: with
+--        the game closed the companion installs the career directly.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.4.4"
+local VERSION = "0.5.0"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -469,9 +473,9 @@ end
 
 local function mirror_all()
     local mode = startup_mode()
-    if mode == nil then log("F12 LoadFromSaveFile enum value not found, abort"); return end
+    if mode == nil then log("F12 LoadFromSaveFile enum value not found, abort"); return false end
     local m, cm = jm(), first_live("BP_CityMapComponent_C")
-    if not m or not cm then log("F12 need job manager and city map component"); return end
+    if not m or not cm then log("F12 need job manager and city map component"); return false end
     state("F12_BEFORE"); more_state("F12_BEFORE")
     for _, j in ipairs(money_jobs()) do
         try("F12 RemoveJob " .. job_id(j), function() m:RemoveJob(j) end)
@@ -482,7 +486,7 @@ local function mirror_all()
     end
     log("F12 removed " .. #tw .. " turf wars, left " .. #turf_wars())
     clear_goals()
-    if not swap_file() or not clear_cache() then return end
+    if not swap_file() or not clear_cache() then return false end
     try("F12 finance Load", function() fin():Load(mode) end)
     try("F12 jobs Load", function() m:Load(mode) end)
     log("F12 variant " .. VARIANTS[variant])
@@ -515,6 +519,7 @@ local function mirror_all()
             state("F12_AFTER"); more_state("F12_AFTER")
         end)
     end)
+    return true
 end
 
 local function load_events()
@@ -523,6 +528,60 @@ local function load_events()
     if mode == nil or not e then log("F8 need enum and event manager"); return end
     if try("F8 Load BP_EventManagerComponent_C", function() e:Load(mode) end) then log("F8 event manager Load ok") end
 end
+
+-- companion bridge (0.5.0) ---------------------------------------------------------------
+local BRIDGE = DIR .. "companion\\"
+
+local function read_kv(path)
+    local t = {}
+    local f = io.open(path, "r")
+    if not f then return t end
+    for line in f:lines() do
+        local k, v = line:match("^%s*([%w_]+)%s*=%s*(.-)%s*$")
+        if k then t[k] = v end
+    end
+    f:close()
+    return t
+end
+
+local function write_ack(seq, ok)
+    local tmp, path = BRIDGE .. "ack.tmp", BRIDGE .. "ack.txt"
+    local f = io.open(tmp, "w")
+    if not f then log("BRIDGE cannot write " .. tmp); return end
+    f:write("seq=" .. seq .. "\nok=" .. tostring(ok) .. "\n")
+    f:close()
+    os.remove(path)
+    os.rename(tmp, path)
+end
+
+local done_seq = read_kv(BRIDGE .. "command.txt").seq
+local map_since = nil
+local busy = false
+
+LoopAsync(1000, function()
+    if busy then return false end
+    local cmd = read_kv(BRIDGE .. "command.txt")
+    if cmd.op ~= "mirror" or cmd.seq == nil or cmd.seq == done_seq then return false end
+    busy = true
+    ExecuteInGameThread(function()
+        if not (gm() and fin() and jm()) then
+            map_since = nil
+            busy = false
+            return
+        end
+        map_since = map_since or os.time()
+        if os.time() - map_since < 5 then busy = false; return end
+        done_seq = cmd.seq
+        map_since = nil -- a later command waits 5 s again (the map may have reloaded meanwhile)
+        log("BRIDGE mirror seq=" .. cmd.seq)
+        local ran, result = pcall(mirror_all)
+        if not ran then log("BRIDGE mirror ERROR " .. tostring(result)) end
+        local ok = ran and result ~= false
+        write_ack(cmd.seq, ok)
+        busy = false
+    end)
+    return false
+end)
 
 -- keys -----------------------------------------------------------------------------------
 local function bind(key, label, fn)

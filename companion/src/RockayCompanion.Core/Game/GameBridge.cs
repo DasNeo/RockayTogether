@@ -1,0 +1,82 @@
+namespace RockayCompanion.Core.Game;
+
+/// <summary>
+/// Guest side. Hands a host career to the RockayLiveSync mod through files in its mod folder:
+/// <c>edited.sav</c> is the career its full mirror installs, <c>companion\command.txt</c> asks for
+/// the mirror and <c>companion\ack.txt</c> is the mod's answer. Lines are <c>key=value</c>.
+/// </summary>
+public sealed class GameBridge
+{
+    private readonly string _modDir;
+    private readonly string _saveDir;
+    private readonly Func<bool> _isGameRunning;
+
+    public GameBridge(string modDir, string saveDir, Func<bool> isGameRunning)
+    {
+        _modDir = modDir;
+        _saveDir = saveDir;
+        _isGameRunning = isGameRunning;
+    }
+
+    private string BridgeDir => Path.Combine(_modDir, "companion");
+    public string CommandPath => Path.Combine(BridgeDir, "command.txt");
+    public string AckPath => Path.Combine(BridgeDir, "ack.txt");
+
+    /// <summary>
+    /// With the game closed the career goes straight into the save slot, so Continue loads it.
+    /// With the game open the mod mirrors it once the campaign map is up.
+    /// </summary>
+    public DeliveryResult Deliver(byte[] career)
+    {
+        if (!Directory.Exists(_modDir))
+        {
+            throw new DirectoryNotFoundException($"RockayLiveSync mod folder not found: {_modDir}");
+        }
+        Directory.CreateDirectory(BridgeDir);
+        GamePaths.WriteAtomic(Path.Combine(_modDir, "edited.sav"), career);
+        if (!_isGameRunning())
+        {
+            foreach (var name in GamePaths.CareerFiles)
+            {
+                GamePaths.WriteAtomic(Path.Combine(_saveDir, name), career);
+            }
+            return new DeliveryResult(Installed: true, Seq: null);
+        }
+        var seq = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+        GamePaths.WriteAtomic(CommandPath, System.Text.Encoding.ASCII.GetBytes($"seq={seq}\nop=mirror\n"));
+        return new DeliveryResult(Installed: false, Seq: seq);
+    }
+
+    public Ack? ReadAck()
+    {
+        try
+        {
+            var values = ParseKeyValues(File.ReadAllText(AckPath));
+            return values.TryGetValue("seq", out var seq)
+                ? new Ack(seq, values.GetValueOrDefault("ok") == "true")
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public static Dictionary<string, string> ParseKeyValues(string text)
+    {
+        var values = new Dictionary<string, string>();
+        foreach (var line in text.Split('\n'))
+        {
+            var eq = line.IndexOf('=');
+            if (eq > 0)
+            {
+                values[line[..eq].Trim()] = line[(eq + 1)..].Trim();
+            }
+        }
+        return values;
+    }
+}
+
+public sealed record DeliveryResult(bool Installed, string? Seq);
+
+public sealed record Ack(string Seq, bool Ok);
