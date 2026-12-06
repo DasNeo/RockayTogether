@@ -34,8 +34,11 @@
 --        (companionsession.txt, role=guest), the debrief's Continue (or Ctrl+Shift+C) installs the
 --        host's latest career (edited.sav) in the slot and opens MetaMenu?resume_career=1, the way
 --        RockayBridge returns the host. A host career that arrives later is mirrored as before.
+-- 0.6.1: 0.6.0's load, started inside the hook, was dropped: the stock close showed the level-up
+--        screen and the Play menu (016 run 1). The cover still goes up at once; the load now waits
+--        RETURN_DELAY_MS, and 10 s later the mod checks for the campaign map and retries once.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.6.0"
+local VERSION = "0.6.1"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -606,22 +609,13 @@ local function cover_screen(ctx)
     log("RETURN cover screen: IGS_SetMenuFadeTransitionStateLatent not found")
 end
 
-local function guest_return(reason)
-    if returning then return end
-    if read_kv(BRIDGE .. "session.txt").role ~= "guest" then
-        log("RETURN_SKIP " .. reason .. ": no companion guest session")
-        return
-    end
-    if first_live("BP_CityMapComponent_C") then log("RETURN_SKIP already on the campaign map"); return end
+local RETURN_DELAY_MS = 1500
+local function on_map() return first_live("BP_CityMapComponent_C") ~= nil end
+
+local function load_campaign()
     local ctx = first_live("PlayerController")
     local loader = StaticFindObject("/Script/BF_Loading.Default__IGS_OpenLevel")
     if not ctx or not valid(loader) then log("RETURN_ABORT no player controller or IGS_OpenLevel"); return end
-    returning = true
-    log("RETURN_BEGIN " .. reason)
-    -- The slot still holds the career from the join; put the host's latest one there so the
-    -- campaign loads it. Without edited.sav the pending mirror catches up on the map.
-    swap_file()
-    cover_screen(ctx)
     try("RETURN ClearCachedCareerSaveData", function()
         StaticFindObject("/Script/Common_Save.Default__IGS_SaveManager"):ClearCachedCareerSaveData(ctx)
     end)
@@ -631,7 +625,41 @@ local function guest_return(reason)
         action:Activate()
         log("RETURN loading MetaMenu?resume_career=1")
     end)
-    ExecuteWithDelay(10000, function() returning = false end)
+end
+
+local function later(ms, fn)
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() try("RETURN", fn) end) end)
+end
+
+local function guest_return(reason)
+    if returning then return end
+    if read_kv(BRIDGE .. "session.txt").role ~= "guest" then
+        log("RETURN_SKIP " .. reason .. ": no companion guest session")
+        return
+    end
+    if on_map() then log("RETURN_SKIP already on the campaign map"); return end
+    local ctx = first_live("PlayerController")
+    if not ctx then log("RETURN_ABORT no player controller"); return end
+    returning = true
+    log("RETURN_BEGIN " .. reason)
+    -- The slot still holds the career from the join; put the host's latest one there so the
+    -- campaign loads it. Without edited.sav the pending mirror catches up on the map.
+    swap_file()
+    cover_screen(ctx)
+    ExecuteWithDelay(20000, function() returning = false end) -- in case a step below errors
+    later(RETURN_DELAY_MS, function()
+        if on_map() then returning = false; return end
+        load_campaign()
+        later(10000, function()
+            if on_map() then
+                log("RETURN_OK on the campaign map")
+            else
+                log("RETURN_RETRY no campaign map 10 s after the load; loading again")
+                load_campaign()
+            end
+            returning = false
+        end)
+    end)
 end
 
 -- The menu blueprint loads with the multiplayer menu: register once its function exists, and only

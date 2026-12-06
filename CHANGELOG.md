@@ -3,7 +3,7 @@
 ## Experiment 016 — guest return (2026-12-06)
 
 - Rockay Together Companion 0.4.0: a guest session writes `companionsession.txt` for the mod.
-- RockayLiveSync 0.6.0: with a companion guest session, the debrief's Continue (or Ctrl+Shift+C)
+- RockayLiveSync 0.6.0, 0.6.1 (load after 1.5 s, one retry): with a companion guest session, the debrief's Continue (or Ctrl+Shift+C)
   installs the host's latest career and returns to the campaign map. [016](docs/experiments/016-guest-return.md)
 
 ## Experiment 015 — relay (2026-12-06)

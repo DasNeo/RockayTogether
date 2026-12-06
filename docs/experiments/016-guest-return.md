@@ -32,4 +32,15 @@ with `SHA256SUMS`, the installed RockayLiveSync `main.lua` 0.5.0 and `mods.txt`)
 
 ## What happened
 
-Pending.
+### Run 1 (0.6.0): FAIL, load dropped
+
+Mirror on join as before (1.18M, 150/96). Quickplay job from the main menu, won with
+RockayStoryProbe, Continue on the debrief at 16:15:08: `RETURN_BEGIN debrief Continue`, `SWAP`, `RETURN
+loading MetaMenu?resume_career=1`, no errors. On screen: the level-up screen, then the normal Play
+menu; the campaign never loaded. With RockayBridge the maintainer sees the return take over from
+the level-up screen, land on the map and show the level-up there. The code is the same as
+RockayBridge 0.11.2, so the stock close seems to have dropped a load started inside the hook. Own
+career restored afterwards (hashes match the companion backup), marker removed.
+
+0.6.1: cover at once, load after 1.5 s (RockayBridge 0.11.0 waited 1.3 s and worked), check for the
+campaign map 10 s later and load once more if it is not up (`RETURN_OK` / `RETURN_RETRY`).
