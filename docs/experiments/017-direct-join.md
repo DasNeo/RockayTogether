@@ -23,7 +23,7 @@ function that runs when a code is submitted in the code field.
 
 ## Probe (RockayLiveSync 0.7.0-probe)
 
-Ctrl+Shift+J logs the `InviteCode` of the game instance and the quickplay game state, every live
+Ctrl+Shift+N logs the `InviteCode` of the game instance and the quickplay game state, every live
 `IGS_LobbyCodeWidget` (class chain, `LobbyCode`, functions, outers up to the owning `UMG_` screen),
 and hooks that screen's blueprint functions whose names contain code, join, lobby, session, invite,
 confirm, submit or accept (`PROBE_FIRED` lines). Backup of the installed 0.6.2 `main.lua`:
@@ -31,4 +31,10 @@ confirm, submit or accept (`PROBE_FIRED` lines). Backup of the installed 0.6.2 `
 
 ## What happened
 
-Pending.
+### Run 1: no probe output
+
+Invite Only lobby code on screen: `BZGG9H` (six characters). Both key presses (15:44:50, 15:45:16)
+were answered by RockayBridge's Ctrl+Alt+J (`SWAP_DUMP`), not the probe's Ctrl+Shift+J: with both mods
+binding the same key, RockayBridge's handler took it despite different modifiers. The probe moved
+to Ctrl+Shift+N, which no mod uses. RockayLiveSync's Ctrl+Shift+C (guest return) overlaps
+RockayBridge's Ctrl+Alt+C the same way; it worked in 016 only with RockayBridge off.

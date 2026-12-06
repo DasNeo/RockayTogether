@@ -42,7 +42,7 @@
 --        (else the newest player controller), and is repeated every 5 s while that context is still
 --        alive and the map is not up (a load that runs tears the old world down). Each attempt logs
 --        its context and the live player controllers.
--- 0.7.0-probe (issue #5, experiment 017): Ctrl+Shift+J logs the lobby's invite code, every live
+-- 0.7.0-probe (issue #5, experiment 017): Ctrl+Shift+N (J is RockayBridge's, which took the press) logs the lobby's invite code, every live
 --        IGS_LobbyCodeWidget with its class, outers and owning screen, and hooks the owning screen's
 --        code/join/lobby functions so the log shows which one runs when a code is submitted.
 -- Disposable career only; restore the backup afterwards.
@@ -837,5 +837,5 @@ bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)
 bind(Key.C, "C guest return", function() guest_return("Ctrl+Shift+C") end)
-bind(Key.J, "J lobby code probe", lobby_probe)
+bind(Key.N, "N lobby code probe", lobby_probe)
 log("BOOT RockayLiveSync " .. VERSION .. " saves=" .. SAVES)
