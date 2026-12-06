@@ -41,6 +41,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _poll = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Poll(), _dispatcher);
         _poll.Start();
         Poll();
+        if (!IsSwapActive)
+        {
+            ClearGuestSession(); // left behind by a crash: the slot holds the guest's own career
+        }
         if (IsSwapActive && !IsGameRunning)
         {
             AddLog("A swap from an earlier session is still active; restoring your own career.");
@@ -213,6 +217,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _journal.Begin();
         IsSwapActive = true;
         AddLog("Your own career is backed up.");
+        _bridge.SetGuestSession(true);
         var guest = UseRelay ? new RelayGuestChannel(RelayUri()) : (IGuestChannel)new GuestLink(HostAddress, Port);
         _guest = guest;
         guest.Log += AddLog;
@@ -269,6 +274,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         IsRunning = false;
         Status = "Idle";
         _pendingSeq = null;
+        ClearGuestSession();
         if (IsSwapActive)
         {
             if (IsGameRunning)
@@ -280,6 +286,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 RestoreCore();
             }
+        }
+    }
+
+    /// <summary>Stops the mod's guest return (issue #12): the session is over.</summary>
+    private void ClearGuestSession()
+    {
+        try
+        {
+            if (Directory.Exists(ModDir))
+            {
+                new GameBridge(ModDir, GuestSaveDir, GamePaths.IsGameRunning).SetGuestSession(false);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AddLog("Could not clear the guest session marker: " + ex.Message);
         }
     }
 

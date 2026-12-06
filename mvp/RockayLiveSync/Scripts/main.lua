@@ -30,8 +30,12 @@
 --        "op=mirror" with an unseen seq runs the F12 mirror once the campaign map has been up for
 --        5 s, then writes companion\ack.txt (seq, ok). The seq found at boot counts as done: with
 --        the game closed the companion installs the career directly.
+-- 0.6.0: guest return (issue #12). While the companion runs a guest session
+--        (companionsession.txt, role=guest), the debrief's Continue (or Ctrl+Shift+C) installs the
+--        host's latest career (edited.sav) in the slot and opens MetaMenu?resume_career=1, the way
+--        RockayBridge returns the host. A host career that arrives later is mirrored as before.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.5.0"
+local VERSION = "0.6.0"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -583,6 +587,72 @@ LoopAsync(1000, function()
     return false
 end)
 
+-- guest return (0.6.0, issue #12) ---------------------------------------------------------
+local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
+local returning = false
+
+-- The multiplayer menu's own fade + loader, so the Play menu does not flash (RockayBridge 0.11.1).
+local function cover_screen(ctx)
+    for _, mod in ipairs({ "CrimeBossMeta", "BF_FrameworkGame", "BF_FrameworkBase" }) do
+        local cdo = StaticFindObject("/Script/" .. mod .. ".Default__IGS_SetMenuFadeTransitionStateLatent")
+        if valid(cdo) then
+            try("RETURN cover", function()
+                local action = cdo:ShowMenuTransition(ctx, false, 0.0, true)
+                if valid(action) then action:Activate() end
+            end)
+            return
+        end
+    end
+    log("RETURN cover screen: IGS_SetMenuFadeTransitionStateLatent not found")
+end
+
+local function guest_return(reason)
+    if returning then return end
+    if read_kv(BRIDGE .. "session.txt").role ~= "guest" then
+        log("RETURN_SKIP " .. reason .. ": no companion guest session")
+        return
+    end
+    if first_live("BP_CityMapComponent_C") then log("RETURN_SKIP already on the campaign map"); return end
+    local ctx = first_live("PlayerController")
+    local loader = StaticFindObject("/Script/BF_Loading.Default__IGS_OpenLevel")
+    if not ctx or not valid(loader) then log("RETURN_ABORT no player controller or IGS_OpenLevel"); return end
+    returning = true
+    log("RETURN_BEGIN " .. reason)
+    -- The slot still holds the career from the join; put the host's latest one there so the
+    -- campaign loads it. Without edited.sav the pending mirror catches up on the map.
+    swap_file()
+    cover_screen(ctx)
+    try("RETURN ClearCachedCareerSaveData", function()
+        StaticFindObject("/Script/Common_Save.Default__IGS_SaveManager"):ClearCachedCareerSaveData(ctx)
+    end)
+    try("RETURN OpenLevel", function()
+        local action = loader:OpenLevel(ctx, FName("MetaMenu"), true, "?resume_career=1")
+        if not valid(action) then error("OpenLevel returned no action") end
+        action:Activate()
+        log("RETURN loading MetaMenu?resume_career=1")
+    end)
+    ExecuteWithDelay(10000, function() returning = false end)
+end
+
+-- The menu blueprint loads with the multiplayer menu: register once its function exists, and only
+-- once (re-registering stacks hooks that all fire; RockayBridge 0.3.0).
+local continue_hooked = false
+LoopAsync(500, function()
+    if continue_hooked then return true end
+    ExecuteInGameThread(function()
+        if continue_hooked then return end
+        local fn = StaticFindObject(MENU_BASE .. ":OnContinueFromDebriefScreen")
+        if not valid(fn) then return end
+        local ok = pcall(function()
+            RegisterHook(MENU_BASE .. ":OnContinueFromDebriefScreen", function()
+                try("RETURN", function() guest_return("debrief Continue") end)
+            end)
+        end)
+        if ok then continue_hooked = true; log("HOOKED UMG_MultiplayerMenuBase_C:OnContinueFromDebriefScreen") end
+    end)
+    return false
+end)
+
 -- keys -----------------------------------------------------------------------------------
 local function bind(key, label, fn)
     RegisterKeyBind(key, mods, function()
@@ -604,4 +674,5 @@ bind(Key.F8, "F8 event manager Load", load_events)
 bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)
+bind(Key.C, "C guest return", function() guest_return("Ctrl+Shift+C") end)
 log("BOOT RockayLiveSync " .. VERSION .. " saves=" .. SAVES)
