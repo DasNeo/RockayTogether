@@ -37,8 +37,13 @@
 -- 0.6.1: 0.6.0's load, started inside the hook, was dropped: the stock close showed the level-up
 --        screen and the Play menu (016 run 1). The cover still goes up at once; the load now waits
 --        RETURN_DELAY_MS, and 10 s later the mod checks for the campaign map and retries once.
+-- 0.6.2: 0.6.1's loads at +1.5 s and +11.5 s were dropped too; Ctrl+Shift+C at +27 s worked (016
+--        run 2). The load now uses the menu widget whose Continue was pressed as its world context
+--        (else the newest player controller), and is repeated every 5 s while that context is still
+--        alive and the map is not up (a load that runs tears the old world down). Each attempt logs
+--        its context and the live player controllers.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.6.1"
+local VERSION = "0.6.2"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -610,12 +615,28 @@ local function cover_screen(ctx)
 end
 
 local RETURN_DELAY_MS = 1500
+local RETRY_MS, MAX_LOADS, MAX_CHECKS = 5000, 6, 18
+local menu_widget = nil -- the multiplayer menu whose debrief Continue was pressed
 local function on_map() return first_live("BP_CityMapComponent_C") ~= nil end
 
-local function load_campaign()
-    local ctx = first_live("PlayerController")
+-- The world context for the load. A context from a world that is going away (the heist's player
+-- controller) seems to swallow OpenLevel without an error.
+local function world_ctx()
+    local pcs, names = {}, {}
+    for _, o in ipairs(FindAllOf("PlayerController") or {}) do
+        if live(o) then pcs[#pcs + 1] = o; names[#names + 1] = o:GetFullName() end
+    end
+    local info = #pcs .. " player controller(s): " .. table.concat(names, " | ")
+    if live(menu_widget) then return menu_widget, "menu widget; " .. info end
+    if #pcs > 0 then return pcs[#pcs], "newest player controller; " .. info end
+    return nil, info
+end
+
+local function load_campaign(n)
+    local ctx, what = world_ctx()
     local loader = StaticFindObject("/Script/BF_Loading.Default__IGS_OpenLevel")
-    if not ctx or not valid(loader) then log("RETURN_ABORT no player controller or IGS_OpenLevel"); return end
+    log("RETURN load " .. n .. " via " .. what)
+    if not ctx or not valid(loader) then log("RETURN_ABORT no world context or IGS_OpenLevel"); return nil end
     try("RETURN ClearCachedCareerSaveData", function()
         StaticFindObject("/Script/Common_Save.Default__IGS_SaveManager"):ClearCachedCareerSaveData(ctx)
     end)
@@ -625,41 +646,54 @@ local function load_campaign()
         action:Activate()
         log("RETURN loading MetaMenu?resume_career=1")
     end)
+    return ctx
 end
 
 local function later(ms, fn)
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function() try("RETURN", fn) end) end)
 end
 
-local function guest_return(reason)
+-- Every RETRY_MS: done once the map is up; while the last load's context is still alive the load
+-- was dropped, so load again; once it is gone a level load is running, so just wait.
+local function watch(loads, checks, used)
+    if on_map() then
+        log("RETURN_OK on the campaign map after " .. loads .. " load(s)")
+        returning = false
+        return
+    end
+    if checks >= MAX_CHECKS then
+        log("RETURN_GIVE_UP no campaign map after " .. loads .. " load(s); press Ctrl+Shift+C")
+        returning = false
+        return
+    end
+    if loads == 0 or (live(used) and loads < MAX_LOADS) then
+        if loads > 0 then log("RETURN_RETRY load " .. loads .. " was dropped (its context is still alive)") end
+        used = load_campaign(loads + 1)
+        loads = loads + 1
+    elseif not live(used) then
+        log("RETURN_WAIT level load running")
+    end
+    later(RETRY_MS, function() watch(loads, checks + 1, used) end)
+end
+
+local function guest_return(reason, widget)
     if returning then return end
     if read_kv(BRIDGE .. "session.txt").role ~= "guest" then
         log("RETURN_SKIP " .. reason .. ": no companion guest session")
         return
     end
     if on_map() then log("RETURN_SKIP already on the campaign map"); return end
-    local ctx = first_live("PlayerController")
-    if not ctx then log("RETURN_ABORT no player controller"); return end
+    menu_widget = widget
+    local ctx = world_ctx()
+    if not ctx then log("RETURN_ABORT no world context"); return end
     returning = true
     log("RETURN_BEGIN " .. reason)
     -- The slot still holds the career from the join; put the host's latest one there so the
     -- campaign loads it. Without edited.sav the pending mirror catches up on the map.
     swap_file()
     cover_screen(ctx)
-    ExecuteWithDelay(20000, function() returning = false end) -- in case a step below errors
-    later(RETURN_DELAY_MS, function()
-        if on_map() then returning = false; return end
-        load_campaign()
-        later(10000, function()
-            if on_map() then
-                log("RETURN_OK on the campaign map")
-            else
-                log("RETURN_RETRY no campaign map 10 s after the load; loading again")
-                load_campaign()
-            end
-            returning = false
-        end)
-    end)
+    ExecuteWithDelay(120000, function() returning = false end) -- in case a step below errors
+    later(RETURN_DELAY_MS, function() watch(0, 0, nil) end)
 end
 
 -- The menu blueprint loads with the multiplayer menu: register once its function exists, and only
@@ -672,8 +706,12 @@ LoopAsync(500, function()
         local fn = StaticFindObject(MENU_BASE .. ":OnContinueFromDebriefScreen")
         if not valid(fn) then return end
         local ok = pcall(function()
-            RegisterHook(MENU_BASE .. ":OnContinueFromDebriefScreen", function()
-                try("RETURN", function() guest_return("debrief Continue") end)
+            RegisterHook(MENU_BASE .. ":OnContinueFromDebriefScreen", function(self)
+                try("RETURN", function()
+                    local widget = nil
+                    pcall(function() widget = self:get() end)
+                    guest_return("debrief Continue", widget)
+                end)
             end)
         end)
         if ok then continue_hooked = true; log("HOOKED UMG_MultiplayerMenuBase_C:OnContinueFromDebriefScreen") end

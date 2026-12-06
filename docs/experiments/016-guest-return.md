@@ -44,3 +44,16 @@ career restored afterwards (hashes match the companion backup), marker removed.
 
 0.6.1: cover at once, load after 1.5 s (RockayBridge 0.11.0 waited 1.3 s and worked), check for the
 campaign map 10 s later and load once more if it is not up (`RETURN_OK` / `RETURN_RETRY`).
+
+### Run 2 (0.6.1): FAIL, Ctrl+Shift+C worked
+
+Continue at 16:21:32: load at +1.5 s, retry at +11.5 s, both without an error and without effect.
+Ctrl+Shift+C at 16:21:59 (+27 s) loaded the campaign (`RETURN_OK` 10 s later). The load call works
+once the game has settled. Guess: the first live `PlayerController` is still the heist's for a
+while, and a latent `OpenLevel` on a world that is going away does nothing. Own career restored
+(hashes match).
+
+0.6.2: the load uses the menu widget whose Continue was pressed as its world context (else the
+newest player controller), and repeats every 5 s while the last load's context is still alive and
+the map is not up (at most 6 loads, 90 s). Each attempt logs its context and the live player
+controllers.
