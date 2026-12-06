@@ -1,5 +1,12 @@
 # Changelog
 
+## Experiment 015 — relay (2026-12-06)
+
+- Relay 0.1.0 (`companion/src/RockayCompanion.Relay`, SignalR): pairs a host and up to three
+  guests by session code so nobody needs an open port; `tools/deploy-relay.ps1` (Azure F1).
+  [015](docs/experiments/015-relay.md)
+- Rockay Together Companion 0.3.0: Online (relay, default) / Direct; the relay assigns the code.
+
 ## Experiment 014 — companion (2026-12-06)
 
 - Rockay Together Companion 0.2.0: soldier counts from the host's career (fixes the open army

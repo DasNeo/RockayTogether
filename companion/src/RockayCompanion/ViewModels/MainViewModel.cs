@@ -16,9 +16,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _poll;
-    private HostLink? _host;
+    private IHostChannel? _host;
     private CareerWatcher? _watcher;
-    private GuestLink? _guest;
+    private IGuestChannel? _guest;
     private GameBridge? _bridge;
     private SwapJournal? _journal;
     private string? _pendingSeq;
@@ -35,6 +35,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         HostSaveDir = s.HostSaveDir;
         GuestSaveDir = s.GuestSaveDir;
         ModDir = s.ModDir;
+        UseRelay = s.UseRelay;
+        RelayUrl = s.RelayUrl;
 
         _poll = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Poll(), _dispatcher);
         _poll.Start();
@@ -58,6 +60,37 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         set => IsHost = !value;
     }
 
+    /// <summary>Online: through the relay, nothing to set up. Direct: TCP to the host (LAN, Tailscale, forwarded port).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UseDirect))]
+    [NotifyCanExecuteChangedFor(nameof(NewCodeCommand))]
+    public partial bool UseRelay { get; set; }
+
+    public bool UseDirect
+    {
+        get => !UseRelay;
+        set => UseRelay = !value;
+    }
+
+    // What the window shows for the chosen mode (Host/Join) and connection (Online/Direct).
+    public bool ShowPort => UseDirect;
+    public bool ShowHostAddress => IsGuest && UseDirect;
+    public bool ShowNewCode => IsHost && UseDirect;
+    public bool IsCodeReadOnly => IsHost && UseRelay;
+    public string CodeHint => IsHost && UseRelay ? "Session code (assigned when you start)" : "Session code";
+
+    partial void OnIsHostChanged(bool value) => NotifyLayout();
+    partial void OnUseRelayChanged(bool value) => NotifyLayout();
+
+    private void NotifyLayout()
+    {
+        foreach (var name in new[] { nameof(ShowPort), nameof(ShowHostAddress), nameof(ShowNewCode), nameof(IsCodeReadOnly), nameof(CodeHint) })
+        {
+            OnPropertyChanged(name);
+        }
+    }
+
+    [ObservableProperty] public partial string RelayUrl { get; set; } = "";
     [ObservableProperty] public partial string HostAddress { get; set; } = "";
     [ObservableProperty] public partial int Port { get; set; }
     [ObservableProperty] public partial string SessionCode { get; set; } = "";
@@ -93,8 +126,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     partial void OnIsGameRunningChanged(bool value) => RestoreCommand.NotifyCanExecuteChanged();
 
-    [RelayCommand(CanExecute = nameof(IsIdle))]
+    // Online, the relay assigns the code when hosting starts.
+    [RelayCommand(CanExecute = nameof(CanMakeCode))]
     private void NewCode() => SessionCode = NewSessionCode();
+
+    private bool CanMakeCode() => IsIdle && UseDirect;
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task StartAsync()
@@ -105,7 +141,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             if (IsHost)
             {
-                StartHost();
+                await StartHostAsync();
             }
             else
             {
@@ -127,30 +163,44 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private bool CanRestore() => IsSwapActive && !IsGameRunning && !IsRunning;
 
-    private void StartHost()
+    private async Task StartHostAsync()
     {
-        _host = new HostLink(Port, SessionCode);
-        _host.Log += AddLog;
-        _host.GuestCountChanged += count => OnUi(() =>
+        var host = UseRelay ? new RelayHostChannel(RelayUri()) : (IHostChannel)new HostLink(Port, SessionCode);
+        _host = host;
+        host.Log += AddLog;
+        host.GuestCountChanged += count => OnUi(() =>
         {
             IsPeerConnected = count > 0;
             PeerText = $"{count}/{HostLink.MaxGuests} guests";
         });
-        _host.Start();
+        Status = UseRelay ? "Opening a session on the relay..." : "Starting...";
+        await host.StartAsync();
         _watcher = new CareerWatcher(HostSaveDir);
         _watcher.Log += AddLog;
-        _watcher.CareerChanged += data => _ = _host.SendCareerAsync(data);
+        _watcher.CareerChanged += data => _ = host.SendCareerAsync(data);
         _watcher.Start();
-        Status = $"Hosting on port {_host.Port}, code {SessionCode}";
+        if (UseRelay)
+        {
+            SessionCode = RelayProtocol.FormatCode(host.SessionCode);
+            Status = $"Hosting online. Code: {SessionCode}";
+            return;
+        }
+        var port = ((HostLink)host).Port;
+        Status = $"Hosting on port {port}, code {SessionCode}";
         var addresses = HostAddresses.Find();
         AddLog(addresses.Count == 0
             ? "No network address found; guests on this PC use 127.0.0.1."
-            : "Guests connect to: " + string.Join(", ", addresses) + $", port {_host.Port}.");
+            : "Guests connect to: " + string.Join(", ", addresses) + $", port {port}.");
         if (!addresses.Any(a => a.Kind != AddressKind.Lan))
         {
-            AddLog($"A friend outside your network needs Tailscale (both PCs) or TCP port {_host.Port} forwarded on your router to this PC.");
+            AddLog($"A friend outside your network needs Tailscale (both PCs) or TCP port {port} forwarded on your router to this PC; or use Online.");
         }
     }
+
+    private Uri RelayUri() =>
+        Uri.TryCreate(RelayUrl, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"
+            ? uri
+            : throw new InvalidOperationException($"Relay address is not a valid URL: {RelayUrl}");
 
     private async Task StartGuestAsync()
     {
@@ -163,15 +213,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _journal.Begin();
         IsSwapActive = true;
         AddLog("Your own career is backed up.");
-        _guest = new GuestLink();
-        _guest.Log += AddLog;
-        _guest.CareerReceived += data => OnUi(() => Deliver(data));
-        _guest.Disconnected += () => OnUi(() => { IsPeerConnected = false; Status = "Host disconnected"; });
-        Status = $"Connecting to {HostAddress}:{Port}...";
-        await _guest.ConnectAsync(HostAddress, Port, SessionCode);
+        var guest = UseRelay ? new RelayGuestChannel(RelayUri()) : (IGuestChannel)new GuestLink(HostAddress, Port);
+        _guest = guest;
+        guest.Log += AddLog;
+        guest.CareerReceived += data => OnUi(() => Deliver(data));
+        guest.Disconnected += () => OnUi(() => { IsPeerConnected = false; Status = "Host disconnected"; });
+        var target = UseRelay ? $"session {RelayProtocol.FormatCode(RelayProtocol.NormalizeCode(SessionCode))}" : $"{HostAddress}:{Port}";
+        Status = $"Connecting to {target}...";
+        await guest.ConnectAsync(SessionCode);
         PeerText = "Connected";
         IsPeerConnected = true;
-        Status = $"Joined {HostAddress}:{Port}";
+        Status = $"Joined {target}";
     }
 
     private void Deliver(byte[] career)
@@ -275,6 +327,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         HostSaveDir = HostSaveDir,
         GuestSaveDir = GuestSaveDir,
         ModDir = ModDir,
+        UseRelay = UseRelay,
+        RelayUrl = RelayUrl,
     }.Save();
 
     private void AddLog(string message) => OnUi(() =>

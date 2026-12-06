@@ -4,15 +4,31 @@ using System.Text;
 namespace RockayCompanion.Core.Net;
 
 /// <summary>Connects to the host, sends the session code and raises every career it receives.</summary>
-public sealed class GuestLink : IAsyncDisposable
+public sealed class GuestLink : IGuestChannel
 {
     private readonly CancellationTokenSource _cts = new();
+    private readonly string? _host;
+    private readonly int _port;
     private TcpClient? _client;
     private Task? _readLoop;
 
     public event Action<string>? Log;
     public event Action<byte[]>? CareerReceived;
     public event Action? Disconnected;
+
+    public GuestLink()
+    {
+    }
+
+    /// <summary>For <see cref="IGuestChannel"/>: the host to connect to.</summary>
+    public GuestLink(string host, int port)
+    {
+        _host = host;
+        _port = port;
+    }
+
+    Task IGuestChannel.ConnectAsync(string sessionCode) =>
+        ConnectAsync(_host ?? throw new InvalidOperationException("No host address set."), _port, sessionCode);
 
     /// <summary>Throws when the host cannot be reached or rejects the session code.</summary>
     public async Task ConnectAsync(string host, int port, string sessionCode)

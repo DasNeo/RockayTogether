@@ -26,12 +26,23 @@ Close the game and back up the saves
    `.local\companion-publish\RockayCompanion.exe` (about 10 MB) privately. The
    friend installs the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
    once. `-SelfContained` makes an exe that needs no runtime, at roughly 140 MB.
-3. Network: on Start, the host's log lists the addresses guests can use (LAN,
+3. Network: **Online** (the default) needs nothing: the host presses Start and
+   reads out the code, guests enter it. Both connect out to the relay over
+   HTTPS. **Direct** is for the same network or Tailscale:
+   on Start, the host's log lists the addresses guests can use (LAN,
    Tailscale, public). Over the internet either both PCs join the same
    [Tailscale](https://tailscale.com/) network and the guest uses the host's
    100.x address, or the host forwards TCP port 27777 on the router and gives
    the guest the public IP. Windows asks the host once to allow the companion
    through the firewall; allow it.
+
+### Relay (maintainer, once)
+
+Install the Azure CLI (`winget install Microsoft.AzureCLI`), run `az login`,
+then `.\tools\deploy-relay.ps1`. It creates an App Service Free (F1) Linux app,
+deploys the relay and prints its status page. Redeploy with `-SkipCreate`. If
+the app name is taken, pass `-AppName <name>` and set the companion's relay
+address (Settings) to `https://<name>.azurewebsites.net`.
 
 Rollback: set the mod's line to `: 0` (or delete its folder) and restore the
 save backup. The companion's Restore button (or its next start, after a crash)

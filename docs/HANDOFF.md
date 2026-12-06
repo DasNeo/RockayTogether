@@ -5,7 +5,9 @@ see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
 **Current step:** issue #3, companion ([014](experiments/014-companion.md), branch
 `feature/3-companion`): the solo guest-side game check passed (live mirror, live update, restore);
-next is the host side with a real job, then a two-PC run.
+next is the host side with a real job, then a two-PC run. In parallel, the relay
+([015](experiments/015-relay.md), branch `feature/3-relay`): co-op by session code without port
+forwarding; built and tested locally, waiting for the Azure deploy (`tools/deploy-relay.ps1`).
 
 ## By issue
 
