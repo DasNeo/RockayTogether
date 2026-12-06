@@ -1,7 +1,11 @@
 # Test matrix
 
-Updated 2026-11-30. POC 01 runtime access passed. Runtime passes below cover only
-the stated narrow checks, not campaign-hosting feasibility or production readiness.
+Frozen at 2026-11-30: this matrix covers the Phase 0 probe checks only. Results
+since then (experiments 004–014) are in each note in `docs/experiments/`, with
+the open items per issue in [HANDOFF.md](HANDOFF.md).
+
+POC 01 runtime access passed. Runtime passes below cover only the stated narrow
+checks, not campaign-hosting feasibility or production readiness.
 
 | Check | Prerequisites | Expected result | Actual / evidence |
 |---|---|---|---|

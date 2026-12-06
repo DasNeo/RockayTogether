@@ -2,8 +2,9 @@
 
 Rockay Together is a campaign co-op mod idea for Crime Boss: Rockay City
 (Steam, Windows): a host runs a Baker's Battle campaign and friends join its
-jobs. Right now the only goal is a **fast MVP** that proves or kills the idea.
-Read [POC_PLAN.md](POC_PLAN.md) first; it says which step is current.
+jobs. The fast MVP in [POC_PLAN.md](POC_PLAN.md) passed; work now runs by
+GitHub issue. Read [docs/HANDOFF.md](docs/HANDOFF.md) first; it says which
+step is current.
 
 The previous, stricter rules are archived in
 [docs/archive/phase0-2026-11-30/AGENTS.md](docs/archive/phase0-2026-11-30/AGENTS.md).
@@ -16,7 +17,7 @@ solo and batch the two-player checks into one session.
 
 ## How to work
 
-1. **Start from the current step in POC_PLAN.md.** Pick the smallest
+1. **Start from the current step in docs/HANDOFF.md.** Pick the smallest
    experiment that answers its question. Write the goal, the pass condition
    and a time limit (default 2 hours) before starting.
 2. **Prefer doing over observing.** Call game functions, hook them and edit

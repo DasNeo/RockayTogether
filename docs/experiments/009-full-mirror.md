@@ -105,6 +105,8 @@ The army counts must come from the host. Reading them from the player manager is
 
 ## Next step
 
+(Done in rounds 4–5 below; what is still open is under "Result, updated".)
+
 Goals and story state: find why the goal manager `Load` errors (likely a parameter or return
 value UE4SS can't handle; the ModKit export of `BP_GoalManagerComponent.Load` shows it), and
 test with a save whose story state differs.

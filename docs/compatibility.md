@@ -1,6 +1,15 @@
 # Compatibility manifest
 
-Current `0.0.3-poc03.5` has sixteen matching source and installed Lua
+Updated 2026-12-06. Current builds: RockayBridge 0.18.9, RockayLiveSync 0.5.0,
+RockayStoryProbe 0.4.0 and Rockay Together Companion 0.1.0, all run against
+Steam build 25106786 with UE4SS-CB 3.0.1 Patch 4 (d935b5b). These are
+experiment builds tested by the maintainer (with a guest where the experiment
+note says so), not a supported release. Per-build notes are in the
+[changelog](../CHANGELOG.md).
+
+## Phase 0 probe (history)
+
+The last probe build `0.0.3-poc03.5` had sixteen matching source and installed Lua
 hashes in `.local/deployments/poc03-launch-context-installed.json`. The
 executable and UE4SS hashes match Steam 25106786 / UE4SS-CB d935b5b.
 The source passed 412 Lua mocks and eight Python tests. The latest live
@@ -113,7 +122,7 @@ See [001-L1 results](experiments/001-launch-contract-results.md). No supported c
 
 **Prior runtime-tested revision:** .12 completed two six-stage lobby/mission-info captures without diagnostic errors; no problems reported. Owned MissionData returns NO_DATA twice; downstream descriptor/class/schema/text/ancestry boundaries NOT_EXERCISED. [001-N3 results](experiments/001-menu-mission-descriptor-results.md). Historical .12 baseline: ten hashes and 197 mocks. World-context 54/52 ms exceeds soft 50 ms. No supported co-op builds.
 
-Updated 2026-11-26. **Limited diagnostic testing; no supported campaign co-op builds.**
+As of 2026-11-26 (Phase 0): limited diagnostic testing; no campaign co-op builds yet.
 
 .12 deployed with game closed: ten source/install/manifest hashes match
 `.local/deployments/poc01-menu-descriptor-installed.json`. EXE/framework hashes,

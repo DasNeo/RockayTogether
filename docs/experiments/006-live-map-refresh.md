@@ -113,6 +113,8 @@ plus the UI event the map listens to.
 
 ## Next step
 
+(Done in [009](009-full-mirror.md): the F12 full mirror covers the other managers and goals.)
+
 Extend F11 to the other managers one at a time with a save that differs in
 that area (crew first, then tiles/turf, then day), and find the goal manager's
 real load entry point. Then try it with a guest: host sends the career file,

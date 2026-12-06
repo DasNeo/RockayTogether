@@ -1,6 +1,22 @@
 # Development and offline checks
 
-The installed `0.0.3-poc03.5` source passes **412 Lua mocks** and **eight
+Updated 2026-12-06.
+
+## Current code
+
+- **Companion** (`companion/`, .NET 10, WPF, CommunityToolkit.Mvvm,
+  MaterialDesignThemes): build with `dotnet build companion/RockayCompanion.slnx`;
+  `dotnet test companion/RockayCompanion.slnx` runs the 17 xunit tests,
+  including a one-PC host → guest → restore test on loopback.
+- **MVP mods** (`mvp/`, UE4SS Lua 5.4): no standing test suite; they are
+  experiment code checked in game. Experiment 014 ran RockayLiveSync's companion
+  loop under Lupa with stubbed UE4SS globals as a one-off check.
+- **Job map**: `tools/build_jobmap.py` rebuilds RockayBridge's campaign →
+  quickplay map from cooked tables.
+
+## Phase 0 probe (history)
+
+The last installed probe, `0.0.3-poc03.5`, passes **412 Lua mocks** and **eight
 Python tests** with the local Python/Lupa runner. The paired game run uses
 the existing F8 and F9 probes.
 [Playtest and cooked result check](experiments/003-campaign-quickplay-round-trip.md)

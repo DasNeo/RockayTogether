@@ -1,8 +1,45 @@
-# Protocol status
+# Protocol
 
-Phase 0 / POC 01 implements **no network protocol**, RPC, endpoint or authoritative
-campaign state machine. No protocol version or message schema has been selected.
-The roadmap's snapshots, votes and lifecycle are future requirements, not runtime APIs.
+Updated 2026-12-06. Two small protocols exist, both from experiment 014
+([014](experiments/014-companion.md)). Neither is versioned yet; host and guests
+must run the same companion build. The roadmap's snapshots, votes and lifecycle
+are still future requirements.
+
+## Companion host ↔ guest (TCP)
+
+Direct TCP, no relay. The host listens on a chosen port and accepts up to three
+guests (`HostLink.MaxGuests`). Every frame is one type byte, a little-endian
+int32 payload length (at most 8 MiB), then the payload
+(`companion/src/RockayCompanion.Core/Net/Frame.cs`).
+
+| Type | Byte | Direction | Payload |
+|---|---|---|---|
+| Hello | 1 | guest → host | session code, UTF-8; must be the first frame |
+| Welcome | 2 | host → guest | empty; the guest is accepted |
+| Reject | 3 | host → guest | reason, UTF-8 (wrong code, session full); the host then closes |
+| Career | 4 | host → guest | the host's `CareerSlot_SaveName.sav` bytes |
+
+After Welcome the host sends the latest career at once, then again whenever the
+career file's hash changes (1 s debounce).
+
+## Companion ↔ RockayLiveSync (files)
+
+Under `<WIN64>\Mods\RockayLiveSync\`, each written atomically:
+
+- `edited.sav` (companion): the career the F12 full mirror installs.
+- `companion\command.txt` (companion): `seq=<unix ms>` and `op=mirror`, one
+  `key=value` per line.
+- `companion\ack.txt` (mod): `seq=<seq>` and `ok=true|false`.
+
+The mod polls `command.txt` every second, treats the seq present at boot as
+done, and runs a new mirror once the campaign map has been up for 5 s. With the
+game closed the companion skips the bridge and writes the career straight into
+the save slot.
+
+## Phase 0 probe log (history)
+
+Phase 0 / POC 01 had no network protocol; the rest of this file describes the
+read-only probe's local diagnostic log.
 
 Current diagnostic log version: POC `0.0.1-poc01`, prefix `[RTPOC01]`.
 `BOOT` identifies version/Lua; `READY` confirms registration; `QUEUED` confirms

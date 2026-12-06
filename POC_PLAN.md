@@ -1,6 +1,12 @@
 # Rockay Together — fast MVP plan
 
-Updated 2026-11-30. This plan replaces the Phase 0 feasibility study
+**Done (2026-11-30).** Steps 1–3 passed: the campaign accepts a bridged
+result, two players looped into a second job, and the decision was to build
+the real mod ([DECISION.md](docs/DECISION.md)). Work now runs by GitHub issue;
+the current step is in [docs/HANDOFF.md](docs/HANDOFF.md). The plan below is
+kept as the record of the MVP; its rules for every step still apply.
+
+This plan replaced the Phase 0 feasibility study
 ([archived](docs/archive/phase0-2026-11-30/POC_PLAN.md)).
 
 ## The one question
@@ -28,7 +34,7 @@ a campaign mission can be made joinable directly.
 - The read-only probe can find the live campaign job, its definition ID, day,
   cash and roster. Reuse it; do not extend it.
 
-## Step 1 — Save-bridge kill test (solo, 1 day)
+## Step 1 — Save-bridge kill test (solo, 1 day) — passed (route A)
 
 Everything on a disposable, backed-up career. Restore the backup freely.
 
@@ -53,7 +59,7 @@ money applied and lets you start another job after a save and reload.
 direct hosting (make the campaign world a listen server and have a friend
 join) before shelving the project.
 
-## Step 2 — Two-player loop (one guest session)
+## Step 2 — Two-player loop (one guest session) — passed
 
 Host selects Gas Station in the campaign, both players win the quickplay
 counterpart, the host applies the result with the Step 1 bridge, then both
@@ -63,7 +69,7 @@ multiplayer crew are fine.
 **Pass:** the second job starts with both players and the campaign reflects
 the first result. This is the MVP.
 
-## Step 3 — Decide
+## Step 3 — Decide — build the real mod ([DECISION.md](docs/DECISION.md))
 
 Write half a page: what worked, what is hacky, and whether to build a real
 mod (job mapping beyond Gas Station, crew, UI, voting). The production
