@@ -91,7 +91,7 @@
                                          Visibility="{Binding IsGameRunning, Converter={StaticResource BoolToVisibility}}">
                         <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="GamepadVariant" /></materialDesign:Chip.Icon>
                     </materialDesign:Chip>
-                    <materialDesign:Chip Content="Connected" IconBackground="{DynamicResource MaterialDesign.Brush.Primary}"
+                    <materialDesign:Chip Content="{Binding PeerText}" IconBackground="{DynamicResource MaterialDesign.Brush.Primary}"
                                          Visibility="{Binding IsPeerConnected, Converter={StaticResource BoolToVisibility}}">
                         <materialDesign:Chip.Icon><materialDesign:PackIcon Kind="LanConnect" /></materialDesign:Chip.Icon>
                     </materialDesign:Chip>

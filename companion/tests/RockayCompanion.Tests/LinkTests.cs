@@ -54,7 +54,7 @@ public class LinkTests
             }
         };
         var connected = new TaskCompletionSource();
-        host.GuestConnectionChanged += c => { if (c) connected.TrySetResult(); };
+        host.GuestCountChanged += n => { if (n > 0) connected.TrySetResult(); };
 
         await guest.ConnectAsync("127.0.0.1", host.Port, "ABC123");
         await connected.Task.WaitAsync(Timeout);
@@ -77,18 +77,136 @@ public class LinkTests
         Assert.Contains("wrong session code", ex.Message);
     }
 
-    [Fact]
-    public async Task A_second_guest_is_rejected_while_one_is_connected()
+    private sealed class RecordingGuest : IAsyncDisposable
     {
-        await using var host = new HostLink(0, "CODE22");
-        host.Start();
-        await using var first = new GuestLink();
-        await first.ConnectAsync("127.0.0.1", host.Port, "CODE22");
-        await using var second = new GuestLink();
+        private readonly List<byte[]> _received = [];
+        private TaskCompletionSource _next = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => second.ConnectAsync("127.0.0.1", host.Port, "CODE22"));
-        Assert.Contains("already connected", ex.Message);
+        public RecordingGuest()
+        {
+            Link.CareerReceived += data =>
+            {
+                lock (_received)
+                {
+                    _received.Add(data);
+                    _next.TrySetResult();
+                }
+            };
+        }
+
+        public GuestLink Link { get; } = new();
+
+        public async Task<byte[]> WaitForCountAsync(int count)
+        {
+            while (true)
+            {
+                Task wait;
+                lock (_received)
+                {
+                    if (_received.Count >= count)
+                    {
+                        return _received[count - 1];
+                    }
+                    _next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    wait = _next.Task;
+                }
+                await wait.WaitAsync(Timeout);
+            }
+        }
+
+        public ValueTask DisposeAsync() => Link.DisposeAsync();
+    }
+
+    private static async Task WaitForGuestsAsync(HostLink host, int count)
+    {
+        var deadline = DateTime.UtcNow + Timeout;
+        while (host.GuestCount != count)
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Expected {count} guests, have {host.GuestCount}.");
+            await Task.Delay(20);
+        }
+    }
+
+    [Fact]
+    public async Task Three_guests_all_get_every_career()
+    {
+        await using var host = new HostLink(0, "TRIO33");
+        host.Start();
+        await host.SendCareerAsync([1]);
+        var guests = new[] { new RecordingGuest(), new RecordingGuest(), new RecordingGuest() };
+        try
+        {
+            foreach (var g in guests)
+            {
+                await g.Link.ConnectAsync("127.0.0.1", host.Port, "TRIO33");
+            }
+            await WaitForGuestsAsync(host, 3);
+            foreach (var g in guests)
+            {
+                Assert.Equal([1], await g.WaitForCountAsync(1));
+            }
+
+            await host.SendCareerAsync([2]);
+
+            foreach (var g in guests)
+            {
+                Assert.Equal([2], await g.WaitForCountAsync(2));
+            }
+        }
+        finally
+        {
+            foreach (var g in guests)
+            {
+                await g.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_fourth_guest_is_rejected()
+    {
+        await using var host = new HostLink(0, "FULL44");
+        host.Start();
+        var guests = new List<GuestLink>();
+        try
+        {
+            for (var i = 0; i < HostLink.MaxGuests; i++)
+            {
+                var g = new GuestLink();
+                guests.Add(g);
+                await g.ConnectAsync("127.0.0.1", host.Port, "FULL44");
+            }
+            await using var fourth = new GuestLink();
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => fourth.ConnectAsync("127.0.0.1", host.Port, "FULL44"));
+            Assert.Contains("session full", ex.Message);
+        }
+        finally
+        {
+            foreach (var g in guests)
+            {
+                await g.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_guest_leaving_frees_its_place_and_the_others_keep_receiving()
+    {
+        await using var host = new HostLink(0, "LEAVE5");
+        host.Start();
+        await using var stays = new RecordingGuest();
+        var leaves = new GuestLink();
+        await stays.Link.ConnectAsync("127.0.0.1", host.Port, "LEAVE5");
+        await leaves.ConnectAsync("127.0.0.1", host.Port, "LEAVE5");
+        await WaitForGuestsAsync(host, 2);
+
+        await leaves.DisposeAsync();
+        await WaitForGuestsAsync(host, 1);
+        await host.SendCareerAsync([7]);
+
+        Assert.Equal([7], await stays.WaitForCountAsync(1));
     }
 
     [Fact]

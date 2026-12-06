@@ -16,7 +16,7 @@ career without manual file copies.
 
 `companion/` (.NET 10, `RockayCompanion.slnx`):
 
-- `RockayCompanion.Core`: `FrameCodec` (type byte + int32 length), `HostLink` (listens, one guest,
+- `RockayCompanion.Core`: `FrameCodec` (type byte + int32 length), `HostLink` (listens, up to three guests (a heist holds four players), each with its own send lock,
   session code checked first, sends the latest career on connect and on every change),
   `GuestLink`, `CareerWatcher` (watches `CareerSlot_SaveName.sav`, 1 s debounce, sends only when
   the hash changes), `SwapJournal` (backs up both career files, journal written last, hash-checked
@@ -33,8 +33,9 @@ runs the F12 full mirror once the campaign map has been up for 5 s, then writes
 
 ## What happened (offline)
 
-- 15 xunit tests pass, including the solo one-PC test from issue #3 (host save folder → watcher →
-  TCP on loopback → guest slot → restore), wrong code and second guest rejected, damaged backup not
+- 17 xunit tests pass, including the solo one-PC test from issue #3 (host save folder → watcher →
+  TCP on loopback → guest slot → restore), three guests receiving every career, a fourth refused, a
+  leaving guest not affecting the others, wrong code rejected, damaged backup not
   restored.
 - The Lua bridge loop, run under Lupa with stubbed UE4SS globals: the seq present at boot is
   skipped, a new seq waits for the map and 5 s, runs once, acks; an aborted mirror acks `ok=false`.

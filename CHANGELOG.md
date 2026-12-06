@@ -3,7 +3,7 @@
 ## Experiment 014 — companion (2026-12-06)
 
 - Rockay Together Companion 0.1.0 (`companion/`, WPF): host sends its career over direct TCP after
-  every change (session code, one guest); guest backs up its own career, installs or mirrors the
+  every change (session code, up to three guests); guest backs up its own career, installs or mirrors the
   host's, and restores its own afterwards, also after a crash. [014](docs/experiments/014-companion.md)
 - RockayLiveSync 0.5.0: runs the F12 full mirror when the companion asks
   (`companion\command.txt`) and answers in `companion\ack.txt`; F12 reports its early aborts.

@@ -65,6 +65,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] public partial string Status { get; set; } = "Idle";
     [ObservableProperty] public partial bool IsGameRunning { get; set; }
     [ObservableProperty] public partial bool IsPeerConnected { get; set; }
+    [ObservableProperty] public partial string PeerText { get; set; } = "Connected";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
@@ -117,7 +118,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         _host = new HostLink(Port, SessionCode);
         _host.Log += AddLog;
-        _host.GuestConnectionChanged += connected => OnUi(() => IsPeerConnected = connected);
+        _host.GuestCountChanged += count => OnUi(() =>
+        {
+            IsPeerConnected = count > 0;
+            PeerText = $"{count}/{HostLink.MaxGuests} guests";
+        });
         _host.Start();
         _watcher = new CareerWatcher(SaveDir);
         _watcher.Log += AddLog;
@@ -143,6 +148,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _guest.Disconnected += () => OnUi(() => { IsPeerConnected = false; Status = "Host disconnected"; });
         Status = $"Connecting to {HostAddress}:{Port}...";
         await _guest.ConnectAsync(HostAddress, Port, SessionCode);
+        PeerText = "Connected";
         IsPeerConnected = true;
         Status = $"Joined {HostAddress}:{Port}";
     }
