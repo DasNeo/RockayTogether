@@ -5,7 +5,8 @@ see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
 **Current step:** issue #12, guest return ([016](experiments/016-guest-return.md), branch
 `feature/12-guest-return`): the guest's debrief Continue goes straight back to the host's campaign
-(companion 0.4.0, RockayLiveSync 0.6.0); solo game test pending. Issue #3 (companion and relay,
+(companion 0.4.0, RockayLiveSync 0.6.2); passed solo, next is the real case with a friend
+(guest as a client in the host's lobby). Issue #3 (companion and relay,
 [014](experiments/014-companion.md), [015](experiments/015-relay.md)) is done: two-PC friend run
 through a Cloudflare quick tunnel passed. A fixed relay address needs a domain.
 
@@ -53,7 +54,7 @@ What is left for seamless co-op, with a suggested order and open decisions:
 - Mods:
   - `mvp/RockayBridge` 0.18.9 (host): Ctrl+Alt+H hosts the matching quickplay lobby, also on
     a turf war's soldier screen; C goes back to the campaign.
-  - `mvp/RockayLiveSync` 0.6.0 (guest): Ctrl+Shift+F12 full mirror; runs it on its own when the
+  - `mvp/RockayLiveSync` 0.6.2 (guest): Ctrl+Shift+F12 full mirror; runs it on its own when the
     companion asks; returns the guest from the debrief to the host's campaign (Ctrl+Shift+C).
   - `mvp/RockayStoryProbe` 0.4.0: Ctrl+Alt+F7/F10/F11, F5 turf patch variant.
   - `poc/01_runtime_access` `0.0.3-poc03.5`: Phase 0 read-only probe (Ctrl+Alt+F8 campaign

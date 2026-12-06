@@ -68,5 +68,12 @@ to the first one, which apparently does not drive the menu, so the load was drop
 of Ctrl+Shift+C in run 2 it was gone. RockayBridge uses the same lookup and works, presumably
 because the order differs after a heist hosted with Ctrl+Alt+H; left as is while it works.
 
-Still open for #12: the real case, the guest as a client in the host's lobby (friend session),
-and the restore after this run.
+After Stop and quitting, the guest's own career was restored (hashes match the companion backup),
+the journal and the session marker are gone. RockayBridge is back on; its `wanted.txt` was
+disarmed (`swapped=1`, original in the backup folder).
+
+## Next
+
+The real case in the next friend session: the guest joins the host's lobby as a client, both play
+the heist, and the guest's Continue lands on the host's campaign with the result (the host's
+return applies it, the companion sends the new career, the guest mirrors it).
