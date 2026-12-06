@@ -3,9 +3,12 @@
 Updated 2026-12-06. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md),
 see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
-**Current step:** issue #3, companion ([014](experiments/014-companion.md), branch
-`feature/3-companion`): the solo guest-side game check passed (live mirror, live update, restore);
-next is the host side with a real job, then a two-PC run.
+**Current step:** issue #3, relay ([015](experiments/015-relay.md), branch `feature/3-relay`;
+the companion, 014, is merged via PR #20): co-op by session code without port forwarding. The solo
+check and the two-PC friend run passed (relay on the maintainer's PC behind a Cloudflare quick
+tunnel, `tools/run-relay-tunnel.ps1`; host played a real job, one send, guest updated and restored).
+Next: merge PR #21, then pick the next item from the roadmap (#14); a fixed relay address needs a
+domain.
 
 ## By issue
 

@@ -10,7 +10,7 @@ namespace RockayCompanion.Core.Net;
 /// the session code first; the host then sends it the latest career right away and every new one
 /// after that. One guest failing does not affect the others.
 /// </summary>
-public sealed class HostLink : IAsyncDisposable
+public sealed class HostLink : IHostChannel
 {
     public const int MaxGuests = 3;
 
@@ -45,6 +45,14 @@ public sealed class HostLink : IAsyncDisposable
                 return _guests.Count;
             }
         }
+    }
+
+    public string SessionCode => _sessionCode;
+
+    public Task StartAsync()
+    {
+        Start();
+        return Task.CompletedTask;
     }
 
     public void Start()

@@ -21,7 +21,15 @@
                                  Style="{StaticResource MaterialDesignTabRadioButton}" MinWidth="120" />
                 </StackPanel>
 
-                <Grid Margin="0,12,0,0" IsEnabled="{Binding IsIdle}">
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0" IsEnabled="{Binding IsIdle}">
+                    <RadioButton Content="Online" IsChecked="{Binding UseRelay}" GroupName="Connection" Margin="0,0,16,0"
+                                 ToolTip="Through the Rockay Together relay. Nothing to set up." />
+                    <RadioButton Content="Direct" IsChecked="{Binding UseDirect}" GroupName="Connection"
+                                 ToolTip="TCP to the host's PC: same network, Tailscale or a forwarded port." />
+                </StackPanel>
+
+                <Grid Margin="0,12,0,0" IsEnabled="{Binding IsIdle}"
+                      Visibility="{Binding ShowPort, Converter={StaticResource BoolToVisibility}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
@@ -29,7 +37,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBox Grid.Column="0" materialDesign:HintAssist.Hint="Host address"
                              Text="{Binding HostAddress, UpdateSourceTrigger=PropertyChanged}"
-                             Visibility="{Binding IsGuest, Converter={StaticResource BoolToVisibility}}"
+                             Visibility="{Binding ShowHostAddress, Converter={StaticResource BoolToVisibility}}"
                              Style="{StaticResource MaterialDesignOutlinedTextBox}" />
                     <TextBox Grid.Column="2" materialDesign:HintAssist.Hint="Port"
                              Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}"
@@ -38,23 +46,27 @@
 
                 <DockPanel Margin="0,12,0,0" IsEnabled="{Binding IsIdle}">
                     <Button DockPanel.Dock="Right" Margin="8,0,0,0" Command="{Binding NewCodeCommand}"
-                            Visibility="{Binding IsHost, Converter={StaticResource BoolToVisibility}}"
+                            Visibility="{Binding ShowNewCode, Converter={StaticResource BoolToVisibility}}"
                             Style="{StaticResource MaterialDesignIconButton}" ToolTip="New session code">
                         <materialDesign:PackIcon Kind="Refresh" />
                     </Button>
-                    <TextBox materialDesign:HintAssist.Hint="Session code"
+                    <TextBox materialDesign:HintAssist.Hint="{Binding CodeHint}"
                              Text="{Binding SessionCode, UpdateSourceTrigger=PropertyChanged}"
+                             IsReadOnly="{Binding IsCodeReadOnly}"
                              FontFamily="Consolas" FontSize="18"
                              Style="{StaticResource MaterialDesignOutlinedTextBox}" />
                 </DockPanel>
 
-                <Expander Header="Folders" Margin="0,12,0,0" IsEnabled="{Binding IsIdle}">
+                <Expander Header="Settings" Margin="0,12,0,0" IsEnabled="{Binding IsIdle}">
                     <StackPanel Margin="0,8,0,0">
                         <TextBox materialDesign:HintAssist.Hint="Career save folder (for the selected mode)"
                                  Text="{Binding SaveDir, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource MaterialDesignOutlinedTextBox}" />
                         <TextBox Margin="0,12,0,0" materialDesign:HintAssist.Hint="RockayLiveSync mod folder (guest)"
                                  Text="{Binding ModDir, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                        <TextBox Margin="0,12,0,0" materialDesign:HintAssist.Hint="Relay address (Online)"
+                                 Text="{Binding RelayUrl, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource MaterialDesignOutlinedTextBox}" />
                     </StackPanel>
                 </Expander>

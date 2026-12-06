@@ -5,7 +5,15 @@ namespace RockayCompanion.Core;
 
 public sealed class CompanionSettings
 {
+    /// <summary>The relay the companion uses by default (see tools/deploy-relay.ps1).</summary>
+    public const string DefaultRelayUrl = "https://rockay-together-relay.azurewebsites.net";
+
     public bool IsHost { get; set; } = true;
+
+    /// <summary>Online through the relay (default) or direct TCP.</summary>
+    public bool UseRelay { get; set; } = true;
+
+    public string RelayUrl { get; set; } = DefaultRelayUrl;
     public string HostAddress { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 27777;
     public string SessionCode { get; set; } = "";
