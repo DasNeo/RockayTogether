@@ -39,14 +39,35 @@ runs the F12 full mirror once the campaign map has been up for 5 s, then writes
   restored.
 - The Lua bridge loop, run under Lupa with stubbed UE4SS globals: the seq present at boot is
   skipped, a new seq waits for the map and 5 s, runs once, acks; an aborted mirror acks `ok=false`.
-- The app starts and shows its window. Not yet tried against the game.
+- The app starts and shows its window.
+
+## What happened (game, solo, 2026-12-06) — passed
+
+Setup: game on the campaign map (day 2, cash 179,030), RockayLiveSync 0.5.0. Companion copy 1 as
+host on `.local/014-fake-host/SaveGames` (same career, cash 1,179,030); copy 2 as guest on the real
+save folder, both over 127.0.0.1.
+
+- First try: copy 1 (host) crashed the moment the guest joined. WPF's "ItemsControl is
+  inconsistent with its items source": the window scrolled the log list to a new line before the
+  ListBox had seen it. Fixed by deferring the scroll (`fc8d4f0`). The same run showed that both
+  copies shared one save folder through `settings.json` (now per mode) and that a restore went to
+  whatever folder the window showed (the journal now records its folder). The guest had backed up
+  but received nothing, so the real saves were untouched.
+- Retry: the guest received the career and the mirror ran; **cash showed 1.18M in game** without a
+  reload.
+- Live update: copying a 2,179,030-cash career into the host folder sent the career **once** and
+  the game showed **2.18M**.
+- Restore: Stop on the guest, then quitting the game restored the guest's career. Both career
+  files match the companion's backup hash for hash, and the career decodes to day 2, cash 179,030.
+  (A comparison with the pre-test backup fails for all six slots: the game rewrites career,
+  account and quickplay on Continue and on quit. The companion's own backup, taken at Join, is
+  the right reference.)
 
 ## Next
 
-1. Solo game check (guest side): game open on the campaign map, run a second companion instance as
-   host against a copy of another career folder, confirm the mirror runs and `ack.txt` says ok.
-2. Host side check: finish a job and see the career sent once (not several times per save).
-3. Friend session 1: real two-PC run (needs a forwarded port or a VPN such as Tailscale).
+1. Host side check with a real job: finish one and see the career sent once per save.
+2. Friend session 1: real two-PC run (needs a forwarded port or a VPN such as Tailscale), and
+   the guest's return to the map (#12).
 
 Open: the army counts (`edited.txt`) still don't come from the host; the guest's own save is
 untouched only if the game is closed before Restore (the app refuses otherwise).

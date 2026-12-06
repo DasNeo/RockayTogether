@@ -4,14 +4,16 @@ Updated 2026-12-06. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md)
 see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
 **Current step:** issue #3, companion ([014](experiments/014-companion.md), branch
-`feature/3-companion`): the solo game check on the guest side.
+`feature/3-companion`): the solo guest-side game check passed (live mirror, live update, restore);
+next is the host side with a real job, then a two-PC run.
 
 ## By issue
 
 - **#3, companion** ([014](experiments/014-companion.md)): `companion/` WPF app (0.1.0) and
   RockayLiveSync 0.5.0. Direct TCP host → guest career transport (up to three guests), guest
-  swap journal and restore, file bridge into the F12 mirror. Passes offline (17 tests, Lua
-  loop under stubs). Next: solo guest-side game check, then host side, then a two-PC run.
+  swap journal and restore, file bridge into the F12 mirror. 18 tests; the solo guest-side
+  game check passed (cash mirrored live twice, own career restored hash for hash). Next: host
+  side with a real job, then a two-PC run.
 - **#8, turf wars** ([010](experiments/010-turf-wars.md) to [013](experiments/013-turf-defence.md),
   RockayBridge 0.18.9): attack and defence work solo and with a guest. Ctrl+Alt+H on the
   soldier screen launches the lobby; the start data (gang, tiers, soldiers, enemies) comes from
