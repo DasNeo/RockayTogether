@@ -60,3 +60,17 @@ call reaches the search, solo.
 `luaL_loadfile` rejected `main.lua:847` (an invalid `j` escape in a log string), so the mod never
 started and both Ctrl+Shift+B presses did nothing. Fixed; `tools/check-lua.py` now compile-checks
 every mod script with Lua 5.4 (Lupa from `.local/python`) and caught the old file.
+
+### Run 4 (0.7.1-probe): call runs, no search; no screen on the map
+
+- Play menu: the field took `BZGG9H` (`LobbyCode`), `TryJoinServerWithLobbyCode` ran, but neither
+  `SetSearchingLobbyState` nor a search result followed (the manual confirm ran both). All the screen
+  and field functions take no parameters. Calling `IsCodeCompleted` from Lua errored (it likely
+  returns through an out parameter). Guess: the join reads the field's displayed characters, which
+  stayed empty.
+- Campaign map: no `UMG_LobbyCodeScreen_C` exists, so the guest has to reach the multiplayer menu
+  before joining by code.
+
+0.7.2-probe: Ctrl+Shift+B also calls `SetChars` and `RebuildChars`, logs what the field shows and the
+field's and screen's code/char/text properties, then calls the screen's `OnJoin` (the confirm
+handler).

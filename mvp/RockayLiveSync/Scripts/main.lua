@@ -51,7 +51,11 @@
 --        OnSessionFound/JoinToLobby (017 run 2). Ctrl+Shift+B logs those functions' parameters,
 --        puts the code from companion\join-test.txt into the screen's code field and calls
 --        TryJoinServerWithLobbyCode, without opening the screen.
-local VERSION = "0.7.1-probe"
+-- 0.7.2-probe: 0.7.1's call ran TryJoinServerWithLobbyCode but no search followed, and the campaign
+--        map has no code screen (017 run 4). Ctrl+Shift+B now also rebuilds the field (SetChars,
+--        RebuildChars), logs the field's and screen's code/char/text properties, and presses the
+--        screen's own OnJoin (the confirm handler) instead of calling TryJoinServerWithLobbyCode.
+local VERSION = "0.7.2-probe"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -842,30 +846,60 @@ local function screen_signatures(scr)
     end
 end
 
+-- Properties whose names mention code, char, text, lobby, invite or search, with their values.
+local function code_props(obj, label)
+    pcall(function()
+        local cls = obj:GetClass()
+        while cls and cls:IsValid() do
+            local cn = cls:GetFName():ToString()
+            if cn == "UserWidget" or cn == "CommonUserWidget" then break end
+            cls:ForEachProperty(function(p)
+                local n = p:GetFName():ToString()
+                local l = n:lower()
+                for _, k in ipairs({ "code", "char", "text", "lobby", "invite", "search" }) do
+                    if l:find(k, 1, true) then
+                        local v = "?"
+                        pcall(function() v = str(obj[n]) end)
+                        pcall(function()
+                            local arr = obj[n]
+                            if arr.GetArrayNum then
+                                local parts = {}
+                                arr:ForEach(function(_, e) parts[#parts + 1] = str(e:get()) end)
+                                v = "[" .. table.concat(parts, ",") .. "]"
+                            end
+                        end)
+                        log("JOINTEST " .. label .. " " .. cn .. "." .. n .. " (" .. p:GetClass():GetFName():ToString() .. ") = " .. v)
+                        break
+                    end
+                end
+            end)
+            cls = cls:GetSuperStruct()
+        end
+    end)
+end
+
 local function join_test()
     local code = (read_kv(BRIDGE .. "join-test.txt").code or ""):upper()
     if code == "" then log("JOINTEST no code in companion/join-test.txt"); return end
     local scr = code_screen()
     if not scr then log("JOINTEST no UMG_LobbyCodeScreen_C instance"); return end
     hook_for_probe(scr)
-    screen_signatures(scr)
     local w = nil
     pcall(function() w = scr.UMG_LobbyCodeWidget end)
     if not valid(w) then log("JOINTEST no code widget"); return end
+    code_props(w, "before")
+    code_props(scr, "before")
     local set = try("JOINTEST set LobbyCode", function() w.LobbyCode = code end)
-    local now = "?"
-    pcall(function() now = str(w.LobbyCode) end)
-    log("JOINTEST code " .. code .. " set=" .. tostring(set) .. " field now " .. now)
-    local done = false
-    try("JOINTEST IsCodeCompleted", function()
-        local r = scr:IsCodeCompleted()
-        log("JOINTEST IsCodeCompleted -> " .. tostring(r))
+    log("JOINTEST LobbyCode set=" .. tostring(set))
+    try("JOINTEST SetChars", function() w:SetChars(); log("JOINTEST SetChars ok") end)
+    try("JOINTEST RebuildChars", function() w:RebuildChars(); log("JOINTEST RebuildChars ok") end)
+    try("JOINTEST DEBUG_GetStringFromChars", function()
+        log("JOINTEST field shows " .. str(w:DEBUG_GetStringFromChars()))
     end)
-    try("JOINTEST TryJoinServerWithLobbyCode", function()
-        scr:TryJoinServerWithLobbyCode()
-        done = true
-    end)
-    log("JOINTEST TryJoinServerWithLobbyCode called=" .. tostring(done) .. "; watch for PROBE_FIRED OnSessionNotFound / OnSessionFound")
+    code_props(w, "after")
+    code_props(scr, "after")
+    try("JOINTEST OnJoin", function() scr:OnJoin(); log("JOINTEST OnJoin called") end)
+    log("JOINTEST watch for PROBE_FIRED SetSearchingLobbyState, OnSessionNotFound / OnSessionFound")
 end
 
 -- keys -----------------------------------------------------------------------------------
