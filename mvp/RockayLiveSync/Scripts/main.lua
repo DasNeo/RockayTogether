@@ -42,8 +42,11 @@
 --        (else the newest player controller), and is repeated every 5 s while that context is still
 --        alive and the map is not up (a load that runs tears the old world down). Each attempt logs
 --        its context and the live player controllers.
+-- 0.7.0-probe (issue #5, experiment 017): Ctrl+Shift+J logs the lobby's invite code, every live
+--        IGS_LobbyCodeWidget with its class, outers and owning screen, and hooks the owning screen's
+--        code/join/lobby functions so the log shows which one runs when a code is submitted.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.6.2"
+local VERSION = "0.7.0-probe"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -719,6 +722,99 @@ LoopAsync(500, function()
     return false
 end)
 
+-- lobby code probe (0.7.0-probe, issue #5) -----------------------------------------------------
+local function class_chain(obj)
+    local names = {}
+    pcall(function()
+        local cls = obj:GetClass()
+        while cls and cls:IsValid() and #names < 12 do
+            names[#names + 1] = cls:GetFName():ToString()
+            cls = cls:GetSuperStruct()
+        end
+    end)
+    return table.concat(names, " < ")
+end
+
+local function str(v)
+    local out = tostring(v)
+    pcall(function() out = v:ToString() end)
+    return out
+end
+
+local probe_hooked = {}
+local function hook_for_probe(owner)
+    local pattern = { "code", "join", "lobby", "session", "invite", "confirm", "submit", "accept" }
+    pcall(function()
+        local cls = owner:GetClass()
+        while cls and cls:IsValid() do
+            local cname = cls:GetFName():ToString()
+            if not cname:find("_C$") then break end -- blueprint classes only
+            cls:ForEachFunction(function(fn)
+                local name = fn:GetFName():ToString()
+                local lower = name:lower()
+                for _, p in ipairs(pattern) do
+                    if lower:find(p, 1, true) then
+                        local path = fn:GetFullName():gsub("^Function ", "")
+                        if not probe_hooked[path] then
+                            local ok = pcall(function()
+                                RegisterHook(path, function() log("PROBE_FIRED " .. cname .. ":" .. name) end)
+                            end)
+                            probe_hooked[path] = true
+                            log("PROBE hook " .. cname .. ":" .. name .. " ok=" .. tostring(ok))
+                        end
+                        break
+                    end
+                end
+            end)
+            cls = cls:GetSuperStruct()
+        end
+    end)
+end
+
+local function lobby_probe()
+    for _, cls in ipairs({ "BP_MultiplayerGameInstance_C", "BP_GameState_QuickplayMenu_C" }) do
+        local o = first_live(cls)
+        local code = "no instance"
+        if o then
+            code = "?"
+            pcall(function() code = str(o.InviteCode) end)
+        end
+        log("PROBE " .. cls .. " InviteCode=" .. code)
+    end
+    local base = StaticFindObject("/Script/CrimeBossMeta.IGS_LobbyCodeWidget")
+    if not valid(base) then log("PROBE no IGS_LobbyCodeWidget class"); return end
+    local found = {}
+    ForEachUObject(function(o)
+        if #found < 10 and live(o) then
+            local ok, isa = pcall(function() return o:IsA(base) end)
+            if ok and isa then found[#found + 1] = o end
+        end
+    end)
+    log("PROBE code widgets: " .. #found)
+    for _, w in ipairs(found) do
+        log("PROBE widget " .. w:GetFullName())
+        log("PROBE   class " .. class_chain(w))
+        local code = "?"
+        pcall(function() code = str(w.LobbyCode) end)
+        log("PROBE   LobbyCode=" .. code)
+        log("PROBE   functions " .. table.concat(fn_names(w), ", "))
+        -- The screen that owns it: first outer that is a blueprint widget (WidgetTree's outer).
+        local o, owner = w, nil
+        for _ = 1, 8 do
+            local ok, nxt = pcall(function() return o:GetOuter() end)
+            if not ok or not valid(nxt) then break end
+            o = nxt
+            local cn = o:GetClass():GetFName():ToString()
+            log("PROBE   outer " .. o:GetFName():ToString() .. " [" .. cn .. "]")
+            if not owner and cn:find("^UMG_") then owner = o end
+        end
+        if owner then
+            log("PROBE   owner " .. owner:GetFullName() .. " class " .. class_chain(owner))
+            hook_for_probe(owner)
+        end
+    end
+end
+
 -- keys -----------------------------------------------------------------------------------
 local function bind(key, label, fn)
     RegisterKeyBind(key, mods, function()
@@ -741,4 +837,5 @@ bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)
 bind(Key.C, "C guest return", function() guest_return("Ctrl+Shift+C") end)
+bind(Key.J, "J lobby code probe", lobby_probe)
 log("BOOT RockayLiveSync " .. VERSION .. " saves=" .. SAVES)
