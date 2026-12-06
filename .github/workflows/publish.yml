@@ -1,13 +1,16 @@
 # Publish the mods and the companion as a GitHub release. Start it by hand:
-# Actions > Publish > Run workflow (or `gh workflow run publish.yml -f tag=v0.3.0`).
+# Actions > Publish > Run workflow (or `gh workflow run publish.yml`).
+# Leave the tag empty for an automatic one: vYYYY.MM.DD.N (UTC date, N counts releases that day).
+# Component versions come from the source and are listed in the release notes.
 name: Publish
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. v0.3.0 (created on the chosen branch if it does not exist)"
-        required: true
+        description: "Release tag; leave empty for vYYYY.MM.DD.N"
+        required: false
+        default: ""
         type: string
       prerelease:
         description: "Mark as pre-release"
@@ -37,6 +40,26 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+
+      - name: Choose tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          # Draft releases have no git tag yet, so check both releases and tags.
+          $taken = @(gh release list --limit 1000 --json tagName --jq ".[].tagName")
+          $taken += git ls-remote --tags origin | ForEach-Object { ($_ -split "refs/tags/")[1] -replace "\^\{\}$", "" }
+          $tag = "$env:INPUT_TAG".Trim()
+          if (-not $tag) {
+              $day = "v" + [DateTime]::UtcNow.ToString("yyyy.MM.dd")
+              $n = 1
+              while ($taken -contains "$day.$n") { $n++ }
+              $tag = "$day.$n"
+          } elseif ($taken -contains $tag) {
+              throw "Tag $tag already exists."
+          }
+          Write-Host "Release tag: $tag"
+          "TAG=$tag" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -94,7 +117,6 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
         run: |
           $files = Get-ChildItem dist -Exclude NOTES.md | ForEach-Object FullName
           $flags = @("--target", "${{ github.sha }}", "--title", "Rockay Together $env:TAG", "--notes-file", "dist\NOTES.md", "--generate-notes")
