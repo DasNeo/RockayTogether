@@ -2,6 +2,8 @@
 
 ## Experiment 014 — companion (2026-12-06)
 
+- Rockay Together Companion 0.2.0: soldier counts from the host's career (fixes the open army
+  point), host lists its LAN / Tailscale / public addresses, `tools/publish-companion.ps1`.
 - Rockay Together Companion 0.1.0 (`companion/`, WPF): host sends its career over direct TCP after
   every change (session code, up to three guests); guest backs up its own career, installs or mirrors the
   host's, and restores its own afterwards, also after a crash. [014](docs/experiments/014-companion.md)

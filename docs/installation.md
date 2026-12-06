@@ -19,6 +19,20 @@ Close the game and back up the saves
    (.NET 10 SDK) and run `RockayCompanion.exe` from the app's output folder.
    The guest's RockayLiveSync folder defaults to the Steam path above.
 
+### Guest PC (a friend, no .NET SDK)
+
+1. Steps 1–4 above with only `RockayLiveSync` (0.5.0 or later).
+2. The host runs `.\tools\publish-companion.ps1` and sends the friend
+   `.local\companion-publish\RockayCompanion.exe` (about 10 MB) privately. The
+   friend installs the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
+   once. `-SelfContained` makes an exe that needs no runtime, at roughly 140 MB.
+3. Network: on Start, the host's log lists the addresses guests can use (LAN,
+   Tailscale, public). Over the internet either both PCs join the same
+   [Tailscale](https://tailscale.com/) network and the guest uses the host's
+   100.x address, or the host forwards TCP port 27777 on the router and gives
+   the guest the public IP. Windows asks the host once to allow the companion
+   through the firewall; allow it.
+
 Rollback: set the mod's line to `: 0` (or delete its folder) and restore the
 save backup. The companion's Restore button (or its next start, after a crash)
 puts the guest's own career back; close the game first.

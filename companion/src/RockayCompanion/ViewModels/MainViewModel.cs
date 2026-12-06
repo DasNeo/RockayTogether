@@ -142,6 +142,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _watcher.CareerChanged += data => _ = _host.SendCareerAsync(data);
         _watcher.Start();
         Status = $"Hosting on port {_host.Port}, code {SessionCode}";
+        var addresses = HostAddresses.Find();
+        AddLog(addresses.Count == 0
+            ? "No network address found; guests on this PC use 127.0.0.1."
+            : "Guests connect to: " + string.Join(", ", addresses) + $", port {_host.Port}.");
+        if (!addresses.Any(a => a.Kind != AddressKind.Lan))
+        {
+            AddLog($"A friend outside your network needs Tailscale (both PCs) or TCP port {_host.Port} forwarded on your router to this PC.");
+        }
     }
 
     private async Task StartGuestAsync()

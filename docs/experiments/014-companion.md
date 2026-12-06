@@ -63,11 +63,24 @@ save folder, both over 127.0.0.1.
   account and quickplay on Continue and on quit. The companion's own backup, taken at Join, is
   the right reference.)
 
+## Open points from PR #20 (2026-12-06)
+
+- **Army counts:** the guest now reads `playerManagerData.army` / `availableArmy` from the
+  received career and writes them to `edited.txt` before asking for the mirror. A C# decoder
+  (`CareerSave`) follows the save's layout: the byte array starts with an int32 uncompressed
+  length, then the zlib stream. A first version scanned for a zlib header and hit a false match in
+  one backup. Checked against 15 real career backups, which give the same values as
+  `tools/save-decode.js`, including 25/5, 16/7 and 19/6. Game check pending: fake host career
+  `career-army.sav` (150/96).
+- **Two-PC prep:** the host log lists LAN / Tailscale / public addresses on Start;
+  `tools/publish-companion.ps1` builds a 10 MB single exe for the guest (needs the .NET 10
+  Desktop Runtime); guest setup is in `docs/installation.md`.
+
 ## Next
 
-1. Host side check with a real job: finish one and see the career sent once per save.
-2. Friend session 1: real two-PC run (needs a forwarded port or a VPN such as Tailscale), and
-   the guest's return to the map (#12).
+1. Game check: army counts on the guest (fake host `career-army.sav`, expect 150 / 96 in the
+   top bar), then the host side with a real job (one "Career changed"/"Sent career" per save).
+2. Friend session 1: real two-PC run, and the guest's return to the map (#12).
 
 Open: the army counts (`edited.txt`) still don't come from the host; the guest's own save is
 untouched only if the game is closed before Restore (the app refuses otherwise).
