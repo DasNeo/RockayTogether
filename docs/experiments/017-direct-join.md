@@ -81,12 +81,38 @@ Main (0.6.3, story mirror) merged into the branch; 0.7.3-probe is 0.7.2-probe on
 installed guest mod no longer lacks 018's story steps. Installed in the game; backup of the
 installed 0.7.2-probe `main.lua` and the saves (`SHA256SUMS`): `.local/backups/pre-017-run5-2026-12-08`.
 
-**Steps (solo, Play menu):** start the game, open the multiplayer Play menu (not the campaign map),
-press Ctrl+Shift+B once; `companion\join-test.txt` still holds the stale code `BZGG9H`.
+### Run 5 result (0.7.3-probe, 21:50 and 21:52): FAIL, one crash
 
-**Pass:** the log shows the field holding `BZGG9H` after `SetChars`/`RebuildChars`, and the scripted
-`OnJoin` is followed by `SetSearchingLobbyState` and `OnSessionNotFound`, as the manual confirm was
-in run 2. Then the only thing left for a real join is a live code, which needs a second player.
-**Fail:** `OnJoin` runs and no search follows; then type the code into the field by hand without
-confirming, press Ctrl+Shift+B again, and compare the logged field properties to see what the
-manual path fills that the script does not.
+- Play menu, screen closed: the field took `BZGG9H`, `SetChars` errored (it takes something the
+  probe does not pass), `RebuildChars` ran, then `IsCodeCompleted`, `TryJoinServerWithLobbyCode`,
+  `OnJoin`; no `SetSearchingLobbyState`, no search result. Same as run 4.
+- Code screen open (after a restart): same sequence, followed by about 20 ubergraph calls in 2 s
+  and still no search. A second Ctrl+Shift+B crashed the game while it logged the field's
+  `LobbyCodeCharItems`. Likely cause: `RebuildChars` ran with `MaxCodeLength` 0 and left the
+  field's char items invalid.
+
+Two attempts at driving the screen gave no search, so the route changes (pivot rule).
+
+## Route 2: the game instance's own search
+
+FModel's export of `BP_MultiplayerGameInstance` (local, `.local/fmodel/app/Output`) has the
+bytecode. `JoinServerByInviteCode(InviteCode: FString)` on the game instance waits 0.2 s, runs
+`FindSessionsAdvanced` (50 results) filtered by the code (search key 16) and the project version,
+and handles the result in `OnSuccess_35ABB…`/`OnFailure_35ABB…`. With at least one session it
+broadcasts `OnInviteCodeSessionFound(Session, IsModded)`, otherwise
+`OnInviteCodeSessionNotFound`; the code screen listens to those. A Steam invite joins through
+`OnSessionInviteAccepted` → `CheckMissionAndTryToJoin(SearchResult)` and `Join Server`.
+
+### Run 6 setup (0.7.4-probe)
+
+Ctrl+Shift+B no longer touches the screen: it hooks those game instance functions
+(`JOINGI_FIRED`, with the result count) and calls `JoinServerByInviteCode` with the code from
+`join-test.txt` (still the stale `BZGG9H`).
+
+**Steps (solo):** press Ctrl+Shift+B once on the Play menu (screen closed), once more with the
+code screen open, and once on the campaign map. One press per place; restart only if it crashes.
+
+**Pass:** each press logs `JOINGI_FIRED JoinServerByInviteCode`, then `OnSuccess` with
+`results=0` or `OnFailure`: the search runs from Lua, without the screen. With the screen open,
+its `OnSessionNotFound` should fire too. Then the friend run checks a live code, and whether the
+found session joins without the screen (on the campaign map there is none).

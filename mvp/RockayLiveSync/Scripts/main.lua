@@ -69,8 +69,12 @@
 --        RebuildChars), logs the field's and screen's code/char/text properties, and presses the
 --        screen's own OnJoin (the confirm handler) instead of calling TryJoinServerWithLobbyCode.
 -- 0.7.3-probe: 0.7.2-probe on top of 0.6.3 (story mirror from main).
+-- 0.7.4-probe: 0.7.3's OnJoin again started no search, and a second Ctrl+Shift+B crashed the game
+--        (017 run 5; RebuildChars ran with MaxCodeLength 0). Ctrl+Shift+B no longer touches the
+--        screen: it calls the game instance's JoinServerByInviteCode(code) and logs its search
+--        handlers and the invite join path (JOINGI_FIRED).
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.7.3-probe"
+local VERSION = "0.7.4-probe"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -1119,28 +1123,52 @@ local function code_props(obj, label)
     end)
 end
 
+-- 0.7.4-probe: the game instance runs the code search itself (JoinServerByInviteCode: 0.2 s delay,
+-- FindSessionsAdvanced filtered by the code, then OnSuccess/OnFailure, and OnInviteCodeSessionFound or
+-- OnInviteCodeSessionNotFound for the screen; read from the FModel bytecode export). Hook those and
+-- the join path the Steam invite uses (CheckMissionAndTryToJoin, Join Server), then call it directly.
+local GI_HOOKS = { "JoinServerByInviteCode", "OnSuccess_35ABB2214C05FEA5A604EBA843220CB7",
+    "OnFailure_35ABB2214C05FEA5A604EBA843220CB7", "CheckMissionAndTryToJoin", "Join Server",
+    "JoinSessionFailed", "OnJoinSessionFinished" }
+local gi_hooked = false
+local function hook_gi(gi)
+    if gi_hooked then return end
+    gi_hooked = true
+    local wanted = {}
+    for _, n in ipairs(GI_HOOKS) do wanted[n] = true end
+    gi:GetClass():ForEachFunction(function(fn)
+        local name = fn:GetFName():ToString()
+        if wanted[name] then
+            local path = fn:GetFullName():gsub("^Function ", "")
+            local ok = pcall(function()
+                RegisterHook(path, function(_, a)
+                    local extra = ""
+                    pcall(function()
+                        local v = a:get()
+                        if v.GetArrayNum then extra = " results=" .. v:GetArrayNum() else extra = " arg=" .. str(v) end
+                    end)
+                    log("JOINGI_FIRED " .. name .. extra)
+                end)
+            end)
+            log("JOINGI hook " .. name .. " ok=" .. tostring(ok))
+        end
+    end)
+end
+
 local function join_test()
     local code = (read_kv(BRIDGE .. "join-test.txt").code or ""):upper()
     if code == "" then log("JOINTEST no code in companion/join-test.txt"); return end
+    local gi = first_live("BP_MultiplayerGameInstance_C")
+    if not gi then log("JOINTEST no BP_MultiplayerGameInstance_C"); return end
+    hook_gi(gi)
     local scr = code_screen()
-    if not scr then log("JOINTEST no UMG_LobbyCodeScreen_C instance"); return end
-    hook_for_probe(scr)
-    local w = nil
-    pcall(function() w = scr.UMG_LobbyCodeWidget end)
-    if not valid(w) then log("JOINTEST no code widget"); return end
-    code_props(w, "before")
-    code_props(scr, "before")
-    local set = try("JOINTEST set LobbyCode", function() w.LobbyCode = code end)
-    log("JOINTEST LobbyCode set=" .. tostring(set))
-    try("JOINTEST SetChars", function() w:SetChars(); log("JOINTEST SetChars ok") end)
-    try("JOINTEST RebuildChars", function() w:RebuildChars(); log("JOINTEST RebuildChars ok") end)
-    try("JOINTEST DEBUG_GetStringFromChars", function()
-        log("JOINTEST field shows " .. str(w:DEBUG_GetStringFromChars()))
+    log("JOINTEST code screen " .. (scr and scr:GetFullName() or "none"))
+    if scr then hook_for_probe(scr) end
+    try("JOINTEST JoinServerByInviteCode", function()
+        gi:JoinServerByInviteCode(code)
+        log("JOINTEST JoinServerByInviteCode(" .. code .. ") called")
     end)
-    code_props(w, "after")
-    code_props(scr, "after")
-    try("JOINTEST OnJoin", function() scr:OnJoin(); log("JOINTEST OnJoin called") end)
-    log("JOINTEST watch for PROBE_FIRED SetSearchingLobbyState, OnSessionNotFound / OnSessionFound")
+    log("JOINTEST watch for JOINGI_FIRED OnSuccess/OnFailure and the screen's OnSessionFound/NotFound")
 end
 
 -- keys -----------------------------------------------------------------------------------
