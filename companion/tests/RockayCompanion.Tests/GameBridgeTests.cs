@@ -5,6 +5,21 @@ namespace RockayCompanion.Tests;
 public class GameBridgeTests
 {
     [Fact]
+    public void The_guest_session_marker_tells_the_mod_while_a_session_runs()
+    {
+        using var tmp = new TempDir();
+        var mod = tmp.Sub("mod");
+        var bridge = new GameBridge(mod, tmp.Sub("saves"), () => true);
+
+        bridge.SetGuestSession(true);
+        Assert.Equal("guest", GameBridge.ParseKeyValues(File.ReadAllText(bridge.SessionPath))["role"]);
+
+        bridge.SetGuestSession(false);
+        Assert.False(File.Exists(bridge.SessionPath));
+        bridge.SetGuestSession(false); // already gone: no error
+    }
+
+    [Fact]
     public void With_the_game_closed_the_career_goes_straight_into_the_slot()
     {
         using var tmp = new TempDir();
