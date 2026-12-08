@@ -42,10 +42,23 @@
 --        (else the newest player controller), and is repeated every 5 s while that context is still
 --        alive and the map is not up (a load that runs tears the old world down). Each attempt logs
 --        its context and the live player controllers.
+-- 0.5.1-story (issue #2, experiment 018): Ctrl+Shift+F8 logs the event manager's story
+--        properties (graphs, plotlines, nodes, timers) before and after its Load.
+-- 0.5.2-story: 018 round 1 showed the event manager Load keeps the old graphs and F8 came too late
+--        (the cache held the old story again). F12 now deletes the old graphs from the pool, loads
+--        the event manager first after the swap, and loads the statistics manager; F8 only logs.
+-- 0.5.3-story: round 2 mirrored the story but the goals came back as the old career's. Before
+--        each manager Load, F12 re-installs the swapped file if the slot was rewritten (logged)
+--        and clears the save cache again.
+-- 0.5.4-story: round 3 still showed the old goal progress, though the slot was never rewritten.
+--        F12 now initialises the goals before the event manager Load (the round 1 order) and logs
+--        the graph pool by asset and the goal manager state at each step.
+-- 0.5.5-story: round 4 mirrored the main goal; the goals on offer stayed the old career's.
+--        F12 also empties the goal manager's CurrentChooseGoalPool.
+-- 0.6.3: 0.6.2 (guest return) with 018's story mirror from 0.5.5-story (issue #2).
 -- 0.7.0-probe (issue #5, experiment 017): Ctrl+Shift+N (J is RockayBridge's, which took the press) logs the lobby's invite code, every live
 --        IGS_LobbyCodeWidget with its class, outers and owning screen, and hooks the owning screen's
 --        code/join/lobby functions so the log shows which one runs when a code is submitted.
--- Disposable career only; restore the backup afterwards.
 -- 0.7.1-probe: the code screen is UMG_LobbyCodeScreen_C on the game instance; Confirm runs
 --        IsCodeCompleted, SetSearchingLobbyState, TryJoinServerWithLobbyCode, then OnSessionNotFound or
 --        OnSessionFound/JoinToLobby (017 run 2). Ctrl+Shift+B logs those functions' parameters,
@@ -55,7 +68,9 @@
 --        map has no code screen (017 run 4). Ctrl+Shift+B now also rebuilds the field (SetChars,
 --        RebuildChars), logs the field's and screen's code/char/text properties, and presses the
 --        screen's own OnJoin (the confirm handler) instead of calling TryJoinServerWithLobbyCode.
-local VERSION = "0.7.2-probe"
+-- 0.7.3-probe: 0.7.2-probe on top of 0.6.3 (story mirror from main).
+-- Disposable career only; restore the backup afterwards.
+local VERSION = "0.7.3-probe"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -344,7 +359,7 @@ local MANAGERS = {
     "BP_BlackmarketManagerComponent_C", "BP_CrewManagerComponent_C", "BP_DailyManagerComponent_C",
     "BP_PlayerManagerComponent_C", "BP_GoalManagerComponent_C", "BP_RandEventManagerComponent_C",
     "BP_CityMapComponent_C", "BP_WarManagerComponent_C", "BP_HeatManagerComponent_C",
-    "BP_BossLevelComponent_C", "BP_StashManagerComponent_C",
+    "BP_BossLevelComponent_C", "BP_StashManagerComponent_C", "BP_StatisticsManagerComponent_C",
 }
 
 local function ui_events_all()
@@ -492,7 +507,211 @@ local function clear_goals()
         try("F12 reset goal graph " .. cname(x), function() g["Remove And Reset GoalGraphBy Goal Ref"](g, x) end)
     end
     try("F12 empty CurrentGoals", function() g.CurrentGoals:Empty() end)
+    -- 0.5.5-story: Initialize does not reset the goals on offer (018 round 4).
+    try("F12 empty CurrentChooseGoalPool", function() g.CurrentChooseGoalPool:Empty() end)
     log("F12 goals cleared " .. #old .. " -> " .. goal_count(g))
+end
+
+-- 0.5.1-story: story state of the live event manager -------------------------------------
+local STORY_PROP = { "graph", "plotline", "pool", "node", "timer", "eventtime", "finished" }
+local MAX_ITEMS = 40
+
+local function is_story_prop(name)
+    local low = name:lower()
+    for _, word in ipairs(STORY_PROP) do
+        if low:find(word, 1, true) then return true end
+    end
+    return false
+end
+
+local function describe(x)
+    if type(x) ~= "userdata" then return tostring(x) end
+    local ok, inner = pcall(function() return x:get() end)
+    if ok and inner ~= nil then x = inner end
+    if type(x) ~= "userdata" then return tostring(x) end
+    for _, how in ipairs({
+        function() return x:GetFullName() end,
+        function() return x:ToString() end,
+        function() return x:GetFName():ToString() end,
+    }) do
+        local ok, s = pcall(how)
+        if ok and type(s) == "string" and s ~= "" then return (s:gsub("^.*/", "")) end
+    end
+    return tostring(x)
+end
+
+local function container_items(v)
+    local items = {}
+    local function add(s) if #items < MAX_ITEMS then items[#items + 1] = s end end
+    local ok = pcall(function()
+        v:ForEach(function(a, b)
+            if type(a) == "number" then add(describe(b)) else add(describe(a) .. "=" .. describe(b)) end
+        end)
+    end)
+    if ok then return items end
+    return nil
+end
+
+local function story_props(cls)
+    local props = {}
+    while valid(cls) do
+        pcall(function()
+            cls:ForEachProperty(function(p)
+                props[#props + 1] = { name = p:GetFName():ToString(), kind = p:GetClass():GetFName():ToString(), prop = p }
+            end)
+        end)
+        local ok, super = pcall(function() return cls:GetSuperStruct() end)
+        if not ok then break end
+        cls = super
+    end
+    return props
+end
+
+local function story_dump(tag)
+    local e = first_live("BP_EventManagerComponent_C")
+    if not e then log(tag .. " STORY no event manager"); return end
+    local props = story_props(e:GetClass())
+    local names = {}
+    for _, p in ipairs(props) do names[#names + 1] = p.name end
+    log(tag .. " STORY props(" .. #props .. "): " .. table.concat(names, ", "))
+    for _, p in ipairs(props) do
+        if is_story_prop(p.name) then
+            local ok, v = pcall(function() return e[p.name] end)
+            local items = ok and v ~= nil and container_items(v) or nil
+            if items then
+                log(tag .. " STORY " .. p.name .. " (" .. p.kind .. ", " .. #items .. "): " .. table.concat(items, " | "))
+            else
+                log(tag .. " STORY " .. p.name .. " (" .. p.kind .. "): " .. (ok and describe(v) or "unreadable"))
+            end
+        end
+    end
+end
+
+local function graph_list(e)
+    local list = {}
+    pcall(function()
+        e.Graphs:ForEach(function(_, x)
+            local g = x:get()
+            if valid(g) then list[#list + 1] = g end
+        end)
+    end)
+    return list
+end
+
+-- 0.5.4-story: field names of the graph's Details struct (logged once).
+local details_fields = nil
+local function graph_details_fields(g)
+    if details_fields then return details_fields end
+    details_fields = {}
+    for _, p in ipairs(story_props(g:GetClass())) do
+        if p.name == "Details" then
+            pcall(function()
+                p.prop:GetStruct():ForEachProperty(function(f)
+                    details_fields[#details_fields + 1] = f:GetFName():ToString()
+                end)
+            end)
+        end
+    end
+    log("GRAPH Details fields: " .. table.concat(details_fields, ", "))
+    return details_fields
+end
+
+-- 0.5.2-story: the asset a live graph runs, which DeleteGraphFromPool takes.
+local function graph_asset(g)
+    for _, name in ipairs({ "Graph", "StoryGraph", "BaseGraph", "GraphAsset", "SourceGraph" }) do
+        local ok, v = pcall(function() return g[name] end)
+        if ok and v ~= nil and valid(v) then return v, name end
+    end
+    for _, name in ipairs(graph_details_fields(g)) do
+        local ok, v = pcall(function() return g.Details[name] end)
+        if ok and v ~= nil and valid(v) then return v, "Details." .. name end
+    end
+    for _, fn in ipairs({ "GetGraph", "GetBaseGraph", "GetStoryGraph" }) do
+        local ok, v = pcall(function() return g[fn](g) end)
+        if ok and v ~= nil and valid(v) then return v, fn .. "()" end
+    end
+    return nil, nil
+end
+
+-- 0.5.2-story: the event manager Load adds graphs to the pool and keeps the old ones (018
+-- round 1: 15 -> 30), so delete every graph first; if that does not work, empty the array.
+local function clear_story(e)
+    local graphs = graph_list(e)
+    if graphs[1] then
+        local props = story_props(graphs[1]:GetClass())
+        local names = {}
+        for _, p in ipairs(props) do names[#names + 1] = p.name .. ":" .. p.kind end
+        log("F12 graph class " .. graphs[1]:GetClass():GetFullName() .. " props: " .. table.concat(names, ", "))
+    end
+    local deleted = 0
+    for _, g in ipairs(graphs) do
+        local asset, via = graph_asset(g)
+        if asset then
+            try("F12 DeleteGraphFromPool " .. describe(asset), function() e:DeleteGraphFromPool(asset) end)
+            if deleted == 0 then log("F12 graph asset via " .. via .. ": " .. describe(asset)) end
+            deleted = deleted + 1
+        end
+    end
+    local left = #graph_list(e)
+    log("F12 story graphs " .. #graphs .. ", delete calls " .. deleted .. ", left " .. left)
+    if left > 0 then
+        try("F12 empty Graphs", function() e.Graphs:Empty() end)
+        log("F12 story graphs after Empty " .. #graph_list(e))
+    end
+end
+
+-- 0.5.4-story: which graphs the pool holds, by asset name, and the goal manager's state.
+local function graph_names(tag, e)
+    local names = {}
+    for _, g in ipairs(graph_list(e)) do
+        local asset = graph_asset(g)
+        local detail = ""
+        if not asset then
+            for _, f in ipairs(graph_details_fields(g)) do
+                local ok, v = pcall(function() return g.Details[f] end)
+                if ok and v ~= nil then detail = detail .. f .. "=" .. describe(v) .. ";" end
+            end
+        end
+        names[#names + 1] = asset and describe(asset) or (cname(g) .. "{" .. detail .. "}")
+    end
+    log(tag .. " GRAPHS(" .. #names .. "): " .. table.concat(names, " | "))
+end
+
+local function goal_dump(tag)
+    local g = first_live("BP_GoalManagerComponent_C")
+    if not g then log(tag .. " GOALS no goal manager"); return end
+    for _, p in ipairs(story_props(g:GetClass())) do
+        if not p.kind:find("Delegate", 1, true) and not p.name:find("^UCS") then
+            local ok, v = pcall(function() return g[p.name] end)
+            local items = ok and type(v) == "userdata" and container_items(v) or nil
+            if items then
+                log(tag .. " GOALS " .. p.name .. " (" .. p.kind .. ", " .. #items .. "): " .. table.concat(items, " | "))
+            elseif ok and p.kind ~= "ObjectProperty" and p.kind ~= "StructProperty" then
+                log(tag .. " GOALS " .. p.name .. " (" .. p.kind .. "): " .. describe(v))
+            end
+        end
+    end
+end
+
+local function read_all(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local data = f:read("a")
+    f:close()
+    return data
+end
+
+-- 0.5.3-story: a manager Load can save the career, which puts the live (old) state of the
+-- managers not yet loaded back into the cached career (018 round 2: the goals came back as the
+-- old career's). Before each Load, re-install the swapped file if it was rewritten and re-read it.
+local function fresh(label)
+    local want = read_all(EDITED)
+    local have = read_all(SAVES .. "CareerSlot_SaveName.sav")
+    if want and have ~= want then
+        log("F12 slot rewritten before " .. label .. " (" .. tostring(have and #have) .. " bytes), re-installing")
+        swap_file()
+    end
+    clear_cache()
 end
 
 local function mirror_all()
@@ -509,17 +728,38 @@ local function mirror_all()
         try("F12 RemoveJob turf " .. job_id(j), function() m:RemoveJob(j) end)
     end
     log("F12 removed " .. #tw .. " turf wars, left " .. #turf_wars())
+    goal_dump("F12_BEFORE")
     clear_goals()
+    local ev = first_live("BP_EventManagerComponent_C")
+    if ev then story_dump("F12_BEFORE"); graph_names("F12_BEFORE", ev); clear_story(ev) end
     if not swap_file() or not clear_cache() then return false end
+    -- 0.5.4-story: goals first, as in round 1 (the only round whose goals mirrored), then the
+    -- event manager. The graph pool and goal state are logged after each step.
+    local goals = first_live("BP_GoalManagerComponent_C")
+    if goals and try("F12 goal Initialize", function() goals:Initialize(mode) end) then
+        log("F12 goal Initialize ok")
+    end
+    goal_dump("F12_GOALS_INIT")
+    if ev then graph_names("F12_AFTER_GOALS", ev) end
+    fresh("event manager")
+    if ev and try("F12 event manager Load", function() ev:Load(mode) end) then
+        log("F12 event manager Load ok, graphs " .. #graph_list(ev))
+        graph_names("F12_AFTER_EVENTS", ev)
+    end
+    fresh("finance")
     try("F12 finance Load", function() fin():Load(mode) end)
+    fresh("jobs")
     try("F12 jobs Load", function() m:Load(mode) end)
     log("F12 variant " .. VARIANTS[variant])
     for _, cls in ipairs(MANAGERS) do
+        fresh(cls)
         local c = first_live(cls)
         if (variant == 2 and cls == "BP_CityMapComponent_C") or (variant == 3 and cls == "BP_WarManagerComponent_C") then
             log("F12 skip " .. cls)
         elseif not c then
             log("F12 " .. cls .. " not found")
+        elseif cls == "BP_GoalManagerComponent_C" then
+            log("F12 goals already initialised")
         elseif try("F12 Load " .. cls, function()
             if cls == "BP_GoalManagerComponent_C" then c:Initialize(mode) else c:Load(mode) end
         end) then
@@ -540,17 +780,18 @@ local function mirror_all()
     ExecuteWithDelay(3000, function()
         ExecuteInGameThread(function()
             if variant ~= 4 then try("F12 RefreshAllTiles", function() cm:RefreshAllTiles() end) end
-            state("F12_AFTER"); more_state("F12_AFTER")
+            state("F12_AFTER"); more_state("F12_AFTER"); story_dump("F12_AFTER")
+            local e = first_live("BP_EventManagerComponent_C")
+            if e then graph_names("F12_AFTER", e) end
+            goal_dump("F12_AFTER")
         end)
     end)
     return true
 end
 
+-- 0.5.2-story: F12 loads the event manager itself; F8 only logs the story state.
 local function load_events()
-    local mode = startup_mode()
-    local e = first_live("BP_EventManagerComponent_C")
-    if mode == nil or not e then log("F8 need enum and event manager"); return end
-    if try("F8 Load BP_EventManagerComponent_C", function() e:Load(mode) end) then log("F8 event manager Load ok") end
+    story_dump("F8")
 end
 
 -- companion bridge (0.5.0) ---------------------------------------------------------------
@@ -919,7 +1160,7 @@ bind(Key.F5, "F5 next F12 variant", next_variant)
 bind(Key.F6, "F6 add job", job_add)
 bind(Key.F9, "F9 complete job", job_complete)
 bind(Key.F7, "F7 swap+manager reload", reload_managers)
-bind(Key.F8, "F8 event manager Load", load_events)
+bind(Key.F8, "F8 story dump", load_events)
 bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)

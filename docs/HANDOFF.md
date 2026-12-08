@@ -1,14 +1,13 @@
 # Rockay Together handoff
 
-Updated 2026-12-06. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md),
+Updated 2026-12-08. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md),
 see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
-**Current step:** issue #12, guest return ([016](experiments/016-guest-return.md), branch
-`feature/12-guest-return`): the guest's debrief Continue goes straight back to the host's campaign
-(companion 0.4.0, RockayLiveSync 0.6.2); passed solo, next is the real case with a friend
-(guest as a client in the host's lobby). Issue #3 (companion and relay,
-[014](experiments/014-companion.md), [015](experiments/015-relay.md)) is done: two-PC friend run
-through a Cloudflare quick tunnel passed. A fixed relay address needs a domain.
+**Current step:** issue #5, direct join by the game's lobby code ([017](experiments/017-direct-join.md),
+branch `feature/5-direct-join`): run 5 with RockayLiveSync 0.7.3-probe (0.7.2-probe on top of 0.6.3) is
+installed and waits for a solo game check: does a scripted `OnJoin` start the lobby search? Issues #2
+(story mirror, PR #26), #3 and #12 are done; 0.6.3's story mirror and the guest return still need the
+friend session, batched with the first live-code join.
 
 ## By issue
 
@@ -26,10 +25,12 @@ through a Cloudflare quick tunnel passed. A fixed relay address needs a domain.
   Open, not blocking: the host takes an ally's weapons on respawn (reading a soldier's weapons
   from Lua failed in 0.18.8 and 0.18.9, parked), pink arms after a swap, slight lag, turf-war
   cost vs vanilla, 185 unmapped jobs.
-- **#2, guest mirror** ([009](experiments/009-full-mirror.md), merged in PR #17): Ctrl+Shift+F12
+- **#2, guest mirror** ([009](experiments/009-full-mirror.md), merged in PR #17;
+  [018](experiments/018-story-mirror.md), branch `feature/2-story-mirror`): Ctrl+Shift+F12
   mirrors a whole swapped career in place: cash, jobs, day, crew, stash, tiles, turf wars, heat,
-  army and goals. Open: running story plotlines are unverified; the army counts must come from
-  the host.
+  army, goals, story graphs and plotlines, and statistics (018 found with 0.5.5-story, merged into
+  RockayLiveSync 0.6.3; 0.6.3 itself is not game-tested yet). Open: the army counts must come
+  from the host.
 - **#1, story missions** ([004](experiments/004-story-missions-results.md),
   [008](experiments/008-story-results.md)): done as far as testable. Untested: a 4-heister story
   job with a guest.
@@ -54,7 +55,7 @@ What is left for seamless co-op, with a suggested order and open decisions:
 - Mods:
   - `mvp/RockayBridge` 0.18.9 (host): Ctrl+Alt+H hosts the matching quickplay lobby, also on
     a turf war's soldier screen; C goes back to the campaign.
-  - `mvp/RockayLiveSync` 0.6.2 (guest): Ctrl+Shift+F12 full mirror; runs it on its own when the
+  - `mvp/RockayLiveSync` 0.7.3-probe (guest, branch `feature/5-direct-join`; 0.6.3 on main): Ctrl+Shift+F12 full mirror, story included since 0.6.3; Ctrl+Shift+N/B lobby-code probe and scripted join; runs it on its own when the
     companion asks; returns the guest from the debrief to the host's campaign (Ctrl+Shift+C).
   - `mvp/RockayStoryProbe` 0.4.0: Ctrl+Alt+F7/F10/F11, F5 turf patch variant.
   - `poc/01_runtime_access` `0.0.3-poc03.5`: Phase 0 read-only probe (Ctrl+Alt+F8 campaign

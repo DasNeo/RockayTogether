@@ -74,3 +74,19 @@ every mod script with Lua 5.4 (Lupa from `.local/python`) and caught the old fil
 0.7.2-probe: Ctrl+Shift+B also calls `SetChars` and `RebuildChars`, logs what the field shows and the
 field's and screen's code/char/text properties, then calls the screen's `OnJoin` (the confirm
 handler).
+
+### Run 5 setup (0.7.3-probe, 2026-12-08)
+
+Main (0.6.3, story mirror) merged into the branch; 0.7.3-probe is 0.7.2-probe on top of it, so the
+installed guest mod no longer lacks 018's story steps. Installed in the game; backup of the
+installed 0.7.2-probe `main.lua` and the saves (`SHA256SUMS`): `.local/backups/pre-017-run5-2026-12-08`.
+
+**Steps (solo, Play menu):** start the game, open the multiplayer Play menu (not the campaign map),
+press Ctrl+Shift+B once; `companion\join-test.txt` still holds the stale code `BZGG9H`.
+
+**Pass:** the log shows the field holding `BZGG9H` after `SetChars`/`RebuildChars`, and the scripted
+`OnJoin` is followed by `SetSearchingLobbyState` and `OnSessionNotFound`, as the manual confirm was
+in run 2. Then the only thing left for a real join is a live code, which needs a second player.
+**Fail:** `OnJoin` runs and no search follows; then type the code into the field by hand without
+confirming, press Ctrl+Shift+B again, and compare the logged field properties to see what the
+manual path fills that the script does not.
