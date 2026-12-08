@@ -41,8 +41,10 @@
 -- 0.5.4-story: round 3 still showed the old goal progress, though the slot was never rewritten.
 --        F12 now initialises the goals before the event manager Load (the round 1 order) and logs
 --        the graph pool by asset and the goal manager state at each step.
+-- 0.5.5-story: round 4 mirrored the main goal; the goals on offer stayed the old career's.
+--        F12 also empties the goal manager's CurrentChooseGoalPool.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.5.4-story"
+local VERSION = "0.5.5-story"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -479,6 +481,8 @@ local function clear_goals()
         try("F12 reset goal graph " .. cname(x), function() g["Remove And Reset GoalGraphBy Goal Ref"](g, x) end)
     end
     try("F12 empty CurrentGoals", function() g.CurrentGoals:Empty() end)
+    -- 0.5.5-story: Initialize does not reset the goals on offer (018 round 4).
+    try("F12 empty CurrentChooseGoalPool", function() g.CurrentChooseGoalPool:Empty() end)
     log("F12 goals cleared " .. #old .. " -> " .. goal_count(g))
 end
 

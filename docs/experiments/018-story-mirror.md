@@ -109,3 +109,42 @@ re-attaches to the old live primary-goal graph, which emptying `Graphs` does not
 F12 initialises the goals right after the swap, before the event manager `Load`. It logs the
 graph pool by asset name (through the graph's `Details` struct) and the goal manager's properties
 before, after the goal `Initialize`, after the event `Load` and at the end. Same steps.
+
+### Round 4 result (0.5.4-story, 21:29): story PASS, main goal PASS, goals on offer FAIL
+
+The maintainer: the main goal now shows Gas Station's progress, but the two goals are still
+on offer. The log explains both:
+
+- A graph's `Details` struct holds `GraphManager`, `Status` and `CurrentNodeIds`, which names the
+  graphs. Before the swap the pool held Hielo's 15 graphs (The Hidden Vault among them); after the
+  goal `Initialize` it was empty, after the event manager `Load` it held Gas Station's 15
+  (Italian Gang, no Hidden Vault).
+- The goal `Initialize` reset `CurrentGoals`, `GoalsPools`, `SeenGoals` (28 → 0) and
+  `FinishedGoals` (3 → 0), but **not `CurrentChooseGoalPool`**, the goals on offer: it still held
+  Hielo's The Hidden Vault "Find the Disc" and The Lambo goals.
+
+The quit save matches Gas Station in the whole `eventManagerData` (15 graphs, same nodes,
+plotlines, timers, loop counters, variables) and in statistics. In `goalManagerData` the two
+offered goals were added to `seenGoals` (they were shown), and primary task 3 reads 0 where Gas
+Station has 2 (as in round 1). War manager, crew, stash and black market differ from the file
+only as in round 1 (re-rolled prices, array indices).
+
+## Round 5 (0.5.5-story), not yet run
+
+F12 also empties `CurrentChooseGoalPool`. Check: after F12 no goals are on offer.
+
+## Result so far
+
+Story state mirrors in place. F12 has to:
+1. reset the old goal graphs and empty `CurrentGoals` and `CurrentChooseGoalPool`;
+2. empty the event manager's `Graphs` (no asset reference to call `DeleteGraphFromPool` with);
+3. after the swap, initialise the goal manager **before** loading the event manager
+   (the other way round, the main goal kept the old progress);
+4. load the event manager and the statistics manager.
+
+## Next step
+
+Run round 5. If no goals are on offer, #2 is done apart from: the army counts come from the host
+(#3 territory), primary task 3 reads 0 instead of 2 (check what it counts), and whether the old
+graphs, removed from `Graphs` but not destroyed, still react to job results (check on a guest's
+first job after a mirror).
