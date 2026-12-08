@@ -30,7 +30,7 @@ domain.
   [018](experiments/018-story-mirror.md), branch `feature/2-story-mirror`): Ctrl+Shift+F12
   mirrors a whole swapped career in place: cash, jobs, day, crew, stash, tiles, turf wars, heat,
   army, goals, story graphs and plotlines, and statistics (RockayLiveSync 0.5.5-story). Open:
-  018 round 5 (goals on offer); the army counts must come from the host.
+  port 018's F12 order to the current RockayLiveSync; the army counts must come from the host.
 - **#1, story missions** ([004](experiments/004-story-missions-results.md),
   [008](experiments/008-story-results.md)): done as far as testable. Untested: a 4-heister story
   job with a guest.
