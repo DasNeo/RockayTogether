@@ -129,22 +129,33 @@ offered goals were added to `seenGoals` (they were shown), and primary task 3 re
 Station has 2 (as in round 1). War manager, crew, stash and black market differ from the file
 only as in round 1 (re-rolled prices, array indices).
 
-## Round 5 (0.5.5-story), not yet run
+## Round 5 (0.5.5-story, 21:34): PASS
 
-F12 also empties `CurrentChooseGoalPool`. Check: after F12 no goals are on offer.
+F12 also empties `CurrentChooseGoalPool` (2 → 0 in the log). The maintainer: no goals on offer,
+main goal right. The quit save's whole `eventManagerData` is byte-for-byte Gas Station's;
+`goalManagerData` differs only in primary task 3 (0, Gas Station 2, as in round 1). War
+manager, crew, stash and black market differ as in round 1 (re-rolled prices, array indices).
+`DeleteGraphFromPool` errors when called from Lua with the graph's asset; emptying `Graphs`
+does the job. Saves and the installed RockayLiveSync 0.7.2-probe restored from the backup;
+all hashes match.
 
-## Result so far
+## Result
 
-Story state mirrors in place. F12 has to:
+**Story graphs and plotlines mirror in place.** A running plotline stops (The Hidden Vault) and
+another starts (Italian Gang) with the swap. F12 has to, in this order:
 1. reset the old goal graphs and empty `CurrentGoals` and `CurrentChooseGoalPool`;
-2. empty the event manager's `Graphs` (no asset reference to call `DeleteGraphFromPool` with);
-3. after the swap, initialise the goal manager **before** loading the event manager
-   (the other way round, the main goal kept the old progress);
-4. load the event manager and the statistics manager.
+2. empty the event manager's `Graphs`;
+3. swap the file and clear the save cache;
+4. `BP_GoalManagerComponent.Initialize(0)`, **before** the event manager (the other way round,
+   the main goal keeps the old progress);
+5. event manager `Load(0)`, then the other managers, including the statistics manager.
+
+Re-reading the career before every `Load` (0.5.3) turned out unnecessary (the slot was never
+rewritten) but is harmless.
 
 ## Next step
 
-Run round 5. If no goals are on offer, #2 is done apart from: the army counts come from the host
-(#3 territory), primary task 3 reads 0 instead of 2 (check what it counts), and whether the old
-graphs, removed from `Graphs` but not destroyed, still react to job results (check on a guest's
-first job after a mirror).
+Port these steps into the guest mirror on the current RockayLiveSync line (0.6.x/0.7.x, branches
+`feature/12-guest-return` and `feature/5-direct-join`). Still open: army counts from the host;
+primary task 3 reads 0 instead of 2 after a mirror; whether the old graphs, dropped from `Graphs`
+but not destroyed, still react to job results (check on a guest's first job after a mirror).
