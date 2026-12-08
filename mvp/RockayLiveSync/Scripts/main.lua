@@ -73,8 +73,12 @@
 --        (017 run 5; RebuildChars ran with MaxCodeLength 0). Ctrl+Shift+B no longer touches the
 --        screen: it calls the game instance's JoinServerByInviteCode(code) and logs its search
 --        handlers and the invite join path (JOINGI_FIRED).
+-- 0.7.5-probe: run 6 passed: the search runs from Lua on the Play menu, with the code screen open
+--        and on the campaign map (results=0 for a stale code). When a Ctrl+Shift+B search finds a
+--        session, the mod joins it through CheckMissionAndTryToJoin (the Steam invite path), or
+--        Join Server if that call fails.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.7.4-probe"
+local VERSION = "0.7.5-probe"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -1131,6 +1135,33 @@ local GI_HOOKS = { "JoinServerByInviteCode", "OnSuccess_35ABB2214C05FEA5A604EBA8
     "OnFailure_35ABB2214C05FEA5A604EBA843220CB7", "CheckMissionAndTryToJoin", "Join Server",
     "JoinSessionFailed", "OnJoinSessionFinished" }
 local gi_hooked = false
+local pending_join = false -- set by Ctrl+Shift+B, so a search from the game's own screen is left alone
+
+-- 0.7.5-probe: with a found session, join it the way a Steam invite does. Called inside the
+-- OnSuccess hook so the result array is still alive.
+local function join_found(gi, results)
+    if not pending_join then return end
+    pending_join = false
+    local n = 0
+    pcall(function() n = results:GetArrayNum() end)
+    if n == 0 then log("JOINTEST no session for this code"); return end
+    local first = nil
+    try("JOINTEST read result 1", function() first = results[1] end)
+    log("JOINTEST result 1 = " .. tostring(first))
+    if first == nil then return end
+    local ok = try("JOINTEST CheckMissionAndTryToJoin", function()
+        gi:CheckMissionAndTryToJoin(first)
+        log("JOINTEST CheckMissionAndTryToJoin called")
+    end)
+    if not ok then
+        try("JOINTEST Join Server", function()
+            local pc = first_live("PlayerController")
+            gi["Join Server"](gi, pc, first)
+            log("JOINTEST Join Server called, controller " .. tostring(pc and pc:GetFullName()))
+        end)
+    end
+end
+
 local function hook_gi(gi)
     if gi_hooked then return end
     gi_hooked = true
@@ -1148,6 +1179,11 @@ local function hook_gi(gi)
                         if v.GetArrayNum then extra = " results=" .. v:GetArrayNum() else extra = " arg=" .. str(v) end
                     end)
                     log("JOINGI_FIRED " .. name .. extra)
+                    if name:find("^OnSuccess_") then
+                        pcall(function() join_found(gi, a:get()) end)
+                    elseif name:find("^OnFailure_") then
+                        pending_join = false
+                    end
                 end)
             end)
             log("JOINGI hook " .. name .. " ok=" .. tostring(ok))
@@ -1164,6 +1200,7 @@ local function join_test()
     local scr = code_screen()
     log("JOINTEST code screen " .. (scr and scr:GetFullName() or "none"))
     if scr then hook_for_probe(scr) end
+    pending_join = true
     try("JOINTEST JoinServerByInviteCode", function()
         gi:JoinServerByInviteCode(code)
         log("JOINTEST JoinServerByInviteCode(" .. code .. ") called")

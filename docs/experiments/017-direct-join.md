@@ -116,3 +116,25 @@ code screen open, and once on the campaign map. One press per place; restart onl
 `results=0` or `OnFailure`: the search runs from Lua, without the screen. With the screen open,
 its `OnSessionNotFound` should fire too. Then the friend run checks a live code, and whether the
 found session joins without the screen (on the campaign map there is none).
+
+### Run 6 result (0.7.4-probe, 22:00): PASS
+
+Three presses, all with the stale code: Play menu (code screen object present), code screen open,
+campaign map (no code screen). Each logged `JoinServerByInviteCode`, then 4–5 s later
+`OnSuccess … results=0`. Nothing showed on screen, as expected. The code screen's own
+`OnSessionNotFound` did not fire, so it listens only to searches it started itself. **The lobby
+search by code runs from Lua anywhere, without the screen, the campaign map included.**
+
+### Run 7 setup (0.7.5-probe): live code, needs a second player
+
+When a Ctrl+Shift+B search finds a session, the mod calls `CheckMissionAndTryToJoin(result 1)`
+inside the `OnSuccess` hook (the Steam invite's path), or `Join Server(controller, result 1)` if that
+call errors. A search the game's own screen starts is left alone.
+
+**Steps:** the friend (no mods needed) hosts an Invite Only lobby and reads out its code. Write
+`code=<CODE>` into `Mods\RockayLiveSync\companion\join-test.txt`, then press Ctrl+Shift+B on the
+campaign map (and, if that fails, on the Play menu).
+
+**Pass:** you land in the friend's lobby without a Steam invite. The log shows `results=1`,
+`JOINTEST result 1 = …` and which join call ran. **If the result can't be passed** (a call error on
+the struct), the next route is to let the code screen do the found → join step.
