@@ -32,8 +32,11 @@
 --        the game closed the companion installs the career directly.
 -- 0.5.1-story (issue #2, experiment 018): Ctrl+Shift+F8 logs the event manager's story
 --        properties (graphs, plotlines, nodes, timers) before and after its Load.
+-- 0.5.2-story: 018 round 1 showed the event manager Load keeps the old graphs and F8 came too late
+--        (the cache held the old story again). F12 now deletes the old graphs from the pool, loads
+--        the event manager first after the swap, and loads the statistics manager; F8 only logs.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.5.1-story"
+local VERSION = "0.5.2-story"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -322,7 +325,7 @@ local MANAGERS = {
     "BP_BlackmarketManagerComponent_C", "BP_CrewManagerComponent_C", "BP_DailyManagerComponent_C",
     "BP_PlayerManagerComponent_C", "BP_GoalManagerComponent_C", "BP_RandEventManagerComponent_C",
     "BP_CityMapComponent_C", "BP_WarManagerComponent_C", "BP_HeatManagerComponent_C",
-    "BP_BossLevelComponent_C", "BP_StashManagerComponent_C",
+    "BP_BossLevelComponent_C", "BP_StashManagerComponent_C", "BP_StatisticsManagerComponent_C",
 }
 
 local function ui_events_all()
@@ -473,57 +476,6 @@ local function clear_goals()
     log("F12 goals cleared " .. #old .. " -> " .. goal_count(g))
 end
 
-local function mirror_all()
-    local mode = startup_mode()
-    if mode == nil then log("F12 LoadFromSaveFile enum value not found, abort"); return false end
-    local m, cm = jm(), first_live("BP_CityMapComponent_C")
-    if not m or not cm then log("F12 need job manager and city map component"); return false end
-    state("F12_BEFORE"); more_state("F12_BEFORE")
-    for _, j in ipairs(money_jobs()) do
-        try("F12 RemoveJob " .. job_id(j), function() m:RemoveJob(j) end)
-    end
-    local tw = turf_wars()
-    for _, j in ipairs(tw) do
-        try("F12 RemoveJob turf " .. job_id(j), function() m:RemoveJob(j) end)
-    end
-    log("F12 removed " .. #tw .. " turf wars, left " .. #turf_wars())
-    clear_goals()
-    if not swap_file() or not clear_cache() then return false end
-    try("F12 finance Load", function() fin():Load(mode) end)
-    try("F12 jobs Load", function() m:Load(mode) end)
-    log("F12 variant " .. VARIANTS[variant])
-    for _, cls in ipairs(MANAGERS) do
-        local c = first_live(cls)
-        if (variant == 2 and cls == "BP_CityMapComponent_C") or (variant == 3 and cls == "BP_WarManagerComponent_C") then
-            log("F12 skip " .. cls)
-        elseif not c then
-            log("F12 " .. cls .. " not found")
-        elseif try("F12 Load " .. cls, function()
-            if cls == "BP_GoalManagerComponent_C" then c:Initialize(mode) else c:Load(mode) end
-        end) then
-            log("F12 Load " .. cls .. " ok")
-        end
-    end
-    local n = 0
-    for _, j in ipairs(money_jobs()) do
-        try("F12 JobAdded " .. job_id(j), function() cm:JobAdded(j) end)
-        n = n + 1
-    end
-    log("F12 queued " .. n .. " jobs")
-    ui_refresh()
-    pcall(function() ui():CrewUpdated() end)
-    redraw_hud()
-    log("F12 turf wars after load " .. #turf_wars() .. ", goals " .. goal_count(first_live("BP_GoalManagerComponent_C")))
-    try("F12 HandleAllQueuedMapEvents", function() cm:HandleAllQueuedMapEvents() end)
-    ExecuteWithDelay(3000, function()
-        ExecuteInGameThread(function()
-            if variant ~= 4 then try("F12 RefreshAllTiles", function() cm:RefreshAllTiles() end) end
-            state("F12_AFTER"); more_state("F12_AFTER")
-        end)
-    end)
-    return true
-end
-
 -- 0.5.1-story: story state of the live event manager -------------------------------------
 local STORY_PROP = { "graph", "plotline", "pool", "node", "timer", "eventtime", "finished" }
 local MAX_ITEMS = 40
@@ -599,13 +551,118 @@ local function story_dump(tag)
     end
 end
 
-local function load_events()
+local function graph_list(e)
+    local list = {}
+    pcall(function()
+        e.Graphs:ForEach(function(_, x)
+            local g = x:get()
+            if valid(g) then list[#list + 1] = g end
+        end)
+    end)
+    return list
+end
+
+-- 0.5.2-story: the asset a live graph runs, which DeleteGraphFromPool takes.
+local function graph_asset(g)
+    for _, name in ipairs({ "Graph", "StoryGraph", "BaseGraph", "GraphAsset", "SourceGraph" }) do
+        local ok, v = pcall(function() return g[name] end)
+        if ok and v ~= nil and valid(v) then return v, name end
+    end
+    for _, fn in ipairs({ "GetGraph", "GetBaseGraph", "GetStoryGraph" }) do
+        local ok, v = pcall(function() return g[fn](g) end)
+        if ok and v ~= nil and valid(v) then return v, fn .. "()" end
+    end
+    return nil, nil
+end
+
+-- 0.5.2-story: the event manager Load adds graphs to the pool and keeps the old ones (018
+-- round 1: 15 -> 30), so delete every graph first; if that does not work, empty the array.
+local function clear_story(e)
+    local graphs = graph_list(e)
+    if graphs[1] then
+        local props = story_props(graphs[1]:GetClass())
+        local names = {}
+        for _, p in ipairs(props) do names[#names + 1] = p.name .. ":" .. p.kind end
+        log("F12 graph class " .. graphs[1]:GetClass():GetFullName() .. " props: " .. table.concat(names, ", "))
+    end
+    local deleted = 0
+    for _, g in ipairs(graphs) do
+        local asset, via = graph_asset(g)
+        if asset then
+            try("F12 DeleteGraphFromPool " .. describe(asset), function() e:DeleteGraphFromPool(asset) end)
+            if deleted == 0 then log("F12 graph asset via " .. via .. ": " .. describe(asset)) end
+            deleted = deleted + 1
+        end
+    end
+    local left = #graph_list(e)
+    log("F12 story graphs " .. #graphs .. ", delete calls " .. deleted .. ", left " .. left)
+    if left > 0 then
+        try("F12 empty Graphs", function() e.Graphs:Empty() end)
+        log("F12 story graphs after Empty " .. #graph_list(e))
+    end
+end
+
+local function mirror_all()
     local mode = startup_mode()
-    local e = first_live("BP_EventManagerComponent_C")
-    if mode == nil or not e then log("F8 need enum and event manager"); return end
-    story_dump("F8_BEFORE")
-    if try("F8 Load BP_EventManagerComponent_C", function() e:Load(mode) end) then log("F8 event manager Load ok") end
-    ExecuteWithDelay(2000, function() ExecuteInGameThread(function() story_dump("F8_AFTER") end) end)
+    if mode == nil then log("F12 LoadFromSaveFile enum value not found, abort"); return false end
+    local m, cm = jm(), first_live("BP_CityMapComponent_C")
+    if not m or not cm then log("F12 need job manager and city map component"); return false end
+    state("F12_BEFORE"); more_state("F12_BEFORE")
+    for _, j in ipairs(money_jobs()) do
+        try("F12 RemoveJob " .. job_id(j), function() m:RemoveJob(j) end)
+    end
+    local tw = turf_wars()
+    for _, j in ipairs(tw) do
+        try("F12 RemoveJob turf " .. job_id(j), function() m:RemoveJob(j) end)
+    end
+    log("F12 removed " .. #tw .. " turf wars, left " .. #turf_wars())
+    clear_goals()
+    local ev = first_live("BP_EventManagerComponent_C")
+    if ev then story_dump("F12_BEFORE"); clear_story(ev) end
+    if not swap_file() or not clear_cache() then return false end
+    -- 0.5.2-story: the game initialises the event manager right after the day manager; load it
+    -- before anything else can save the old story state back into the cached career.
+    if ev and try("F12 event manager Load", function() ev:Load(mode) end) then
+        log("F12 event manager Load ok, graphs " .. #graph_list(ev))
+    end
+    try("F12 finance Load", function() fin():Load(mode) end)
+    try("F12 jobs Load", function() m:Load(mode) end)
+    log("F12 variant " .. VARIANTS[variant])
+    for _, cls in ipairs(MANAGERS) do
+        local c = first_live(cls)
+        if (variant == 2 and cls == "BP_CityMapComponent_C") or (variant == 3 and cls == "BP_WarManagerComponent_C") then
+            log("F12 skip " .. cls)
+        elseif not c then
+            log("F12 " .. cls .. " not found")
+        elseif try("F12 Load " .. cls, function()
+            if cls == "BP_GoalManagerComponent_C" then c:Initialize(mode) else c:Load(mode) end
+        end) then
+            log("F12 Load " .. cls .. " ok")
+        end
+    end
+    local n = 0
+    for _, j in ipairs(money_jobs()) do
+        try("F12 JobAdded " .. job_id(j), function() cm:JobAdded(j) end)
+        n = n + 1
+    end
+    log("F12 queued " .. n .. " jobs")
+    ui_refresh()
+    pcall(function() ui():CrewUpdated() end)
+    redraw_hud()
+    log("F12 turf wars after load " .. #turf_wars() .. ", goals " .. goal_count(first_live("BP_GoalManagerComponent_C")))
+    try("F12 HandleAllQueuedMapEvents", function() cm:HandleAllQueuedMapEvents() end)
+    ExecuteWithDelay(3000, function()
+        ExecuteInGameThread(function()
+            if variant ~= 4 then try("F12 RefreshAllTiles", function() cm:RefreshAllTiles() end) end
+            state("F12_AFTER"); more_state("F12_AFTER"); story_dump("F12_AFTER")
+        end)
+    end)
+    return true
+end
+
+-- 0.5.2-story: F12 loads the event manager itself; F8 only logs the story state.
+local function load_events()
+    story_dump("F8")
 end
 
 -- companion bridge (0.5.0) ---------------------------------------------------------------
@@ -679,7 +736,7 @@ bind(Key.F5, "F5 next F12 variant", next_variant)
 bind(Key.F6, "F6 add job", job_add)
 bind(Key.F9, "F9 complete job", job_complete)
 bind(Key.F7, "F7 swap+manager reload", reload_managers)
-bind(Key.F8, "F8 event manager Load", load_events)
+bind(Key.F8, "F8 story dump", load_events)
 bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)

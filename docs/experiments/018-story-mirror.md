@@ -46,3 +46,31 @@ alone already changes them.
 4. Wait about 10 s, then quit to the main menu and to the desktop.
 
 I then decode the slot, compare it with both careers, and restore the backup.
+
+## Round 1 (0.5.1-story, 21:16): FAIL
+
+F12 then F8 ran without errors, nothing hung, and the map showed Gas Station. But the career the
+game wrote on quit held **Hielo's story state**, with everything else from Gas Station:
+
+- `defaultGraphValues` had 30 entries: Hielo's 15 graphs twice. No `SG_ItalianGang`, The Hidden
+  Vault still at node 4, `SG_PrimaryGoal` and 6 more graphs on Hielo's nodes.
+- `executingPlotlines` (The Hidden Vault), `eventTime`, timer and loop nodes, finished graphs and
+  economy variables: all Hielo's. Graph variables were a merge of both.
+- `statisticsManagerData` was Hielo's too: F12 never reloads the statistics manager.
+- The rest matched Gas Station (black market and crew differ only in re-rolled weapon prices).
+
+The log explains it. The live event manager's `Graphs` array went from 15 to 30 on F8, so its
+`Load` adds graphs and keeps the old ones. And F8 loaded Hielo's graphs again, so by then the
+cached career already held the old story state (something during F12 saved the live event
+manager back into it). Its TMap properties (`ExecutingPlotlines`, timers) can't be read from
+UE4SS (`unreadable`).
+
+## Round 2 (0.5.2-story)
+
+- F12 deletes every old graph from the pool first: `DeleteGraphFromPool(graph asset)`, as the
+  goal manager does; if graphs are left, it empties `Graphs`. It logs a graph's properties.
+- Right after the swap and cache clear it loads the event manager first, as the game does
+  (it initialises the event manager just after the day manager).
+- It loads the statistics manager too. F8 only logs the story state.
+
+Steps: as round 1, but F8 is only a log, so: Continue, F12, wait for day 1, F8, wait 10 s, quit.
