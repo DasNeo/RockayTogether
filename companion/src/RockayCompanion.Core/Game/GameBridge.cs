@@ -62,6 +62,26 @@ public sealed class GameBridge
         return new DeliveryResult(Installed: false, Seq: seq, army, armyError);
     }
 
+    /// <summary>
+    /// <c>companion\session.txt</c> (<c>role=guest</c>) tells the mod that the save slot holds the
+    /// host's career, so the debrief's Continue may take the guest straight back to the campaign
+    /// (issue #12). Present only while this companion runs a guest session.
+    /// </summary>
+    public string SessionPath => Path.Combine(BridgeDir, "session.txt");
+
+    public void SetGuestSession(bool active)
+    {
+        if (active)
+        {
+            Directory.CreateDirectory(BridgeDir);
+            GamePaths.WriteAtomic(SessionPath, "role=guest\n"u8.ToArray());
+        }
+        else if (File.Exists(SessionPath))
+        {
+            File.Delete(SessionPath);
+        }
+    }
+
     public Ack? ReadAck()
     {
         try

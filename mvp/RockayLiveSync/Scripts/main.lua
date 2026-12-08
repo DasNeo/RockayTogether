@@ -30,8 +30,20 @@
 --        "op=mirror" with an unseen seq runs the F12 mirror once the campaign map has been up for
 --        5 s, then writes companion\ack.txt (seq, ok). The seq found at boot counts as done: with
 --        the game closed the companion installs the career directly.
+-- 0.6.0: guest return (issue #12). While the companion runs a guest session
+--        (companionsession.txt, role=guest), the debrief's Continue (or Ctrl+Shift+C) installs the
+--        host's latest career (edited.sav) in the slot and opens MetaMenu?resume_career=1, the way
+--        RockayBridge returns the host. A host career that arrives later is mirrored as before.
+-- 0.6.1: 0.6.0's load, started inside the hook, was dropped: the stock close showed the level-up
+--        screen and the Play menu (016 run 1). The cover still goes up at once; the load now waits
+--        RETURN_DELAY_MS, and 10 s later the mod checks for the campaign map and retries once.
+-- 0.6.2: 0.6.1's loads at +1.5 s and +11.5 s were dropped too; Ctrl+Shift+C at +27 s worked (016
+--        run 2). The load now uses the menu widget whose Continue was pressed as its world context
+--        (else the newest player controller), and is repeated every 5 s while that context is still
+--        alive and the map is not up (a load that runs tears the old world down). Each attempt logs
+--        its context and the live player controllers.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.5.0"
+local VERSION = "0.6.2"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -583,6 +595,130 @@ LoopAsync(1000, function()
     return false
 end)
 
+-- guest return (0.6.0, issue #12) ---------------------------------------------------------
+local MENU_BASE = "/Game/00_Main/UI/Multiplayer/UMG_MultiplayerMenuBase.UMG_MultiplayerMenuBase_C"
+local returning = false
+
+-- The multiplayer menu's own fade + loader, so the Play menu does not flash (RockayBridge 0.11.1).
+local function cover_screen(ctx)
+    for _, mod in ipairs({ "CrimeBossMeta", "BF_FrameworkGame", "BF_FrameworkBase" }) do
+        local cdo = StaticFindObject("/Script/" .. mod .. ".Default__IGS_SetMenuFadeTransitionStateLatent")
+        if valid(cdo) then
+            try("RETURN cover", function()
+                local action = cdo:ShowMenuTransition(ctx, false, 0.0, true)
+                if valid(action) then action:Activate() end
+            end)
+            return
+        end
+    end
+    log("RETURN cover screen: IGS_SetMenuFadeTransitionStateLatent not found")
+end
+
+local RETURN_DELAY_MS = 1500
+local RETRY_MS, MAX_LOADS, MAX_CHECKS = 5000, 6, 18
+local menu_widget = nil -- the multiplayer menu whose debrief Continue was pressed
+local function on_map() return first_live("BP_CityMapComponent_C") ~= nil end
+
+-- The world context for the load. A context from a world that is going away (the heist's player
+-- controller) seems to swallow OpenLevel without an error.
+local function world_ctx()
+    local pcs, names = {}, {}
+    for _, o in ipairs(FindAllOf("PlayerController") or {}) do
+        if live(o) then pcs[#pcs + 1] = o; names[#names + 1] = o:GetFullName() end
+    end
+    local info = #pcs .. " player controller(s): " .. table.concat(names, " | ")
+    if live(menu_widget) then return menu_widget, "menu widget; " .. info end
+    if #pcs > 0 then return pcs[#pcs], "newest player controller; " .. info end
+    return nil, info
+end
+
+local function load_campaign(n)
+    local ctx, what = world_ctx()
+    local loader = StaticFindObject("/Script/BF_Loading.Default__IGS_OpenLevel")
+    log("RETURN load " .. n .. " via " .. what)
+    if not ctx or not valid(loader) then log("RETURN_ABORT no world context or IGS_OpenLevel"); return nil end
+    try("RETURN ClearCachedCareerSaveData", function()
+        StaticFindObject("/Script/Common_Save.Default__IGS_SaveManager"):ClearCachedCareerSaveData(ctx)
+    end)
+    try("RETURN OpenLevel", function()
+        local action = loader:OpenLevel(ctx, FName("MetaMenu"), true, "?resume_career=1")
+        if not valid(action) then error("OpenLevel returned no action") end
+        action:Activate()
+        log("RETURN loading MetaMenu?resume_career=1")
+    end)
+    return ctx
+end
+
+local function later(ms, fn)
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() try("RETURN", fn) end) end)
+end
+
+-- Every RETRY_MS: done once the map is up; while the last load's context is still alive the load
+-- was dropped, so load again; once it is gone a level load is running, so just wait.
+local function watch(loads, checks, used)
+    if on_map() then
+        log("RETURN_OK on the campaign map after " .. loads .. " load(s)")
+        returning = false
+        return
+    end
+    if checks >= MAX_CHECKS then
+        log("RETURN_GIVE_UP no campaign map after " .. loads .. " load(s); press Ctrl+Shift+C")
+        returning = false
+        return
+    end
+    if loads == 0 or (live(used) and loads < MAX_LOADS) then
+        if loads > 0 then log("RETURN_RETRY load " .. loads .. " was dropped (its context is still alive)") end
+        used = load_campaign(loads + 1)
+        loads = loads + 1
+    elseif not live(used) then
+        log("RETURN_WAIT level load running")
+    end
+    later(RETRY_MS, function() watch(loads, checks + 1, used) end)
+end
+
+local function guest_return(reason, widget)
+    if returning then return end
+    if read_kv(BRIDGE .. "session.txt").role ~= "guest" then
+        log("RETURN_SKIP " .. reason .. ": no companion guest session")
+        return
+    end
+    if on_map() then log("RETURN_SKIP already on the campaign map"); return end
+    menu_widget = widget
+    local ctx = world_ctx()
+    if not ctx then log("RETURN_ABORT no world context"); return end
+    returning = true
+    log("RETURN_BEGIN " .. reason)
+    -- The slot still holds the career from the join; put the host's latest one there so the
+    -- campaign loads it. Without edited.sav the pending mirror catches up on the map.
+    swap_file()
+    cover_screen(ctx)
+    ExecuteWithDelay(120000, function() returning = false end) -- in case a step below errors
+    later(RETURN_DELAY_MS, function() watch(0, 0, nil) end)
+end
+
+-- The menu blueprint loads with the multiplayer menu: register once its function exists, and only
+-- once (re-registering stacks hooks that all fire; RockayBridge 0.3.0).
+local continue_hooked = false
+LoopAsync(500, function()
+    if continue_hooked then return true end
+    ExecuteInGameThread(function()
+        if continue_hooked then return end
+        local fn = StaticFindObject(MENU_BASE .. ":OnContinueFromDebriefScreen")
+        if not valid(fn) then return end
+        local ok = pcall(function()
+            RegisterHook(MENU_BASE .. ":OnContinueFromDebriefScreen", function(self)
+                try("RETURN", function()
+                    local widget = nil
+                    pcall(function() widget = self:get() end)
+                    guest_return("debrief Continue", widget)
+                end)
+            end)
+        end)
+        if ok then continue_hooked = true; log("HOOKED UMG_MultiplayerMenuBase_C:OnContinueFromDebriefScreen") end
+    end)
+    return false
+end)
+
 -- keys -----------------------------------------------------------------------------------
 local function bind(key, label, fn)
     RegisterKeyBind(key, mods, function()
@@ -604,4 +740,5 @@ bind(Key.F8, "F8 event manager Load", load_events)
 bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)
+bind(Key.C, "C guest return", function() guest_return("Ctrl+Shift+C") end)
 log("BOOT RockayLiveSync " .. VERSION .. " saves=" .. SAVES)
