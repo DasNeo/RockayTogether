@@ -94,3 +94,18 @@ saved from live state again after the swap, before the goal manager loaded.
 Before every manager `Load`, F12 checks whether the slot file still equals the swapped career
 (logs `slot rewritten before <manager>` and re-installs it if not) and clears the save cache
 again. Same steps as round 2.
+
+### Round 3 result (0.5.3-story, 21:26): goals FAIL again
+
+The maintainer saw the same: main goal 1/22, the two Hielo goals selectable. The log shows the
+slot was **never** rewritten during F12, and the career was re-read fresh before the goal manager
+`Initialize`. So the old goal progress does not come from the save or its cache; it comes from
+live state. The only order change against round 1 (whose goals came out as Gas Station's) is that
+the graph pool is emptied and the event manager loaded before the goals. Likely the goal manager
+re-attaches to the old live primary-goal graph, which emptying `Graphs` does not destroy.
+
+## Round 4 (0.5.4-story)
+
+F12 initialises the goals right after the swap, before the event manager `Load`. It logs the
+graph pool by asset name (through the graph's `Details` struct) and the goal manager's properties
+before, after the goal `Initialize`, after the event `Load` and at the end. Same steps.
