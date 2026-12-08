@@ -30,8 +30,10 @@
 --        "op=mirror" with an unseen seq runs the F12 mirror once the campaign map has been up for
 --        5 s, then writes companion\ack.txt (seq, ok). The seq found at boot counts as done: with
 --        the game closed the companion installs the career directly.
+-- 0.5.1-story (issue #2, experiment 018): Ctrl+Shift+F8 logs the event manager's story
+--        properties (graphs, plotlines, nodes, timers) before and after its Load.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.5.0"
+local VERSION = "0.5.1-story"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -522,11 +524,88 @@ local function mirror_all()
     return true
 end
 
+-- 0.5.1-story: story state of the live event manager -------------------------------------
+local STORY_PROP = { "graph", "plotline", "pool", "node", "timer", "eventtime", "finished" }
+local MAX_ITEMS = 40
+
+local function is_story_prop(name)
+    local low = name:lower()
+    for _, word in ipairs(STORY_PROP) do
+        if low:find(word, 1, true) then return true end
+    end
+    return false
+end
+
+local function describe(x)
+    if type(x) ~= "userdata" then return tostring(x) end
+    local ok, inner = pcall(function() return x:get() end)
+    if ok and inner ~= nil then x = inner end
+    if type(x) ~= "userdata" then return tostring(x) end
+    for _, how in ipairs({
+        function() return x:GetFullName() end,
+        function() return x:ToString() end,
+        function() return x:GetFName():ToString() end,
+    }) do
+        local ok, s = pcall(how)
+        if ok and type(s) == "string" and s ~= "" then return (s:gsub("^.*/", "")) end
+    end
+    return tostring(x)
+end
+
+local function container_items(v)
+    local items = {}
+    local function add(s) if #items < MAX_ITEMS then items[#items + 1] = s end end
+    local ok = pcall(function()
+        v:ForEach(function(a, b)
+            if type(a) == "number" then add(describe(b)) else add(describe(a) .. "=" .. describe(b)) end
+        end)
+    end)
+    if ok then return items end
+    return nil
+end
+
+local function story_props(cls)
+    local props = {}
+    while valid(cls) do
+        pcall(function()
+            cls:ForEachProperty(function(p)
+                props[#props + 1] = { name = p:GetFName():ToString(), kind = p:GetClass():GetFName():ToString() }
+            end)
+        end)
+        local ok, super = pcall(function() return cls:GetSuperStruct() end)
+        if not ok then break end
+        cls = super
+    end
+    return props
+end
+
+local function story_dump(tag)
+    local e = first_live("BP_EventManagerComponent_C")
+    if not e then log(tag .. " STORY no event manager"); return end
+    local props = story_props(e:GetClass())
+    local names = {}
+    for _, p in ipairs(props) do names[#names + 1] = p.name end
+    log(tag .. " STORY props(" .. #props .. "): " .. table.concat(names, ", "))
+    for _, p in ipairs(props) do
+        if is_story_prop(p.name) then
+            local ok, v = pcall(function() return e[p.name] end)
+            local items = ok and v ~= nil and container_items(v) or nil
+            if items then
+                log(tag .. " STORY " .. p.name .. " (" .. p.kind .. ", " .. #items .. "): " .. table.concat(items, " | "))
+            else
+                log(tag .. " STORY " .. p.name .. " (" .. p.kind .. "): " .. (ok and describe(v) or "unreadable"))
+            end
+        end
+    end
+end
+
 local function load_events()
     local mode = startup_mode()
     local e = first_live("BP_EventManagerComponent_C")
     if mode == nil or not e then log("F8 need enum and event manager"); return end
+    story_dump("F8_BEFORE")
     if try("F8 Load BP_EventManagerComponent_C", function() e:Load(mode) end) then log("F8 event manager Load ok") end
+    ExecuteWithDelay(2000, function() ExecuteInGameThread(function() story_dump("F8_AFTER") end) end)
 end
 
 -- companion bridge (0.5.0) ---------------------------------------------------------------
