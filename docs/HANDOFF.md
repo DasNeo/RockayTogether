@@ -26,10 +26,11 @@ domain.
   Open, not blocking: the host takes an ally's weapons on respawn (reading a soldier's weapons
   from Lua failed in 0.18.8 and 0.18.9, parked), pink arms after a swap, slight lag, turf-war
   cost vs vanilla, 185 unmapped jobs.
-- **#2, guest mirror** ([009](experiments/009-full-mirror.md), merged in PR #17): Ctrl+Shift+F12
+- **#2, guest mirror** ([009](experiments/009-full-mirror.md), merged in PR #17;
+  [018](experiments/018-story-mirror.md), branch `feature/2-story-mirror`): Ctrl+Shift+F12
   mirrors a whole swapped career in place: cash, jobs, day, crew, stash, tiles, turf wars, heat,
-  army and goals. Open: running story plotlines are unverified; the army counts must come from
-  the host.
+  army, goals, story graphs and plotlines, and statistics (RockayLiveSync 0.5.5-story). Open:
+  018 round 5 (goals on offer); the army counts must come from the host.
 - **#1, story missions** ([004](experiments/004-story-missions-results.md),
   [008](experiments/008-story-results.md)): done as far as testable. Untested: a 4-heister story
   job with a guest.
