@@ -74,3 +74,23 @@ UE4SS (`unreadable`).
 - It loads the statistics manager too. F8 only logs the story state.
 
 Steps: as round 1, but F8 is only a log, so: Continue, F12, wait for day 1, F8, wait 10 s, quit.
+
+### Round 2 result (0.5.2-story, 21:21): story PASS, goals FAIL
+
+`DeleteGraphFromPool` was never called: a live `META_Graph` exposes only a `Details` struct, no
+asset reference. Emptying `Graphs` worked (15 → 0), and the event manager `Load` then gave 15
+fresh graphs and switched the time of day to day start.
+
+The quit save had Gas Station's story state: Italian Gang running, no Hidden Vault, Gas Station
+plotlines, time, timers, finished graphs and graph variables, and the statistics now mirror too.
+**Except the goals:** the maintainer saw the main goal at 1/22 and two new goals on offer (Key
+without a lock, Luxury Horsepower). The save confirms it: `goalManagerData` held Hielo's goal
+progress (1 and 22) and seen goals (The Hidden Vault, The Lambo), and `SG_PrimaryGoal` and its
+loop counter were on Hielo's nodes. So the goal manager read Hielo's goal data: the career was
+saved from live state again after the swap, before the goal manager loaded.
+
+## Round 3 (0.5.3-story)
+
+Before every manager `Load`, F12 checks whether the slot file still equals the swapped career
+(logs `slot rewritten before <manager>` and re-installs it if not) and clears the save cache
+again. Same steps as round 2.

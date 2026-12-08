@@ -35,8 +35,11 @@
 -- 0.5.2-story: 018 round 1 showed the event manager Load keeps the old graphs and F8 came too late
 --        (the cache held the old story again). F12 now deletes the old graphs from the pool, loads
 --        the event manager first after the swap, and loads the statistics manager; F8 only logs.
+-- 0.5.3-story: round 2 mirrored the story but the goals came back as the old career's. Before
+--        each manager Load, F12 re-installs the swapped file if the slot was rewritten (logged)
+--        and clears the save cache again.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.5.2-story"
+local VERSION = "0.5.3-story"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -602,6 +605,27 @@ local function clear_story(e)
     end
 end
 
+local function read_all(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local data = f:read("a")
+    f:close()
+    return data
+end
+
+-- 0.5.3-story: a manager Load can save the career, which puts the live (old) state of the
+-- managers not yet loaded back into the cached career (018 round 2: the goals came back as the
+-- old career's). Before each Load, re-install the swapped file if it was rewritten and re-read it.
+local function fresh(label)
+    local want = read_all(EDITED)
+    local have = read_all(SAVES .. "CareerSlot_SaveName.sav")
+    if want and have ~= want then
+        log("F12 slot rewritten before " .. label .. " (" .. tostring(have and #have) .. " bytes), re-installing")
+        swap_file()
+    end
+    clear_cache()
+end
+
 local function mirror_all()
     local mode = startup_mode()
     if mode == nil then log("F12 LoadFromSaveFile enum value not found, abort"); return false end
@@ -625,10 +649,13 @@ local function mirror_all()
     if ev and try("F12 event manager Load", function() ev:Load(mode) end) then
         log("F12 event manager Load ok, graphs " .. #graph_list(ev))
     end
+    fresh("finance")
     try("F12 finance Load", function() fin():Load(mode) end)
+    fresh("jobs")
     try("F12 jobs Load", function() m:Load(mode) end)
     log("F12 variant " .. VARIANTS[variant])
     for _, cls in ipairs(MANAGERS) do
+        fresh(cls)
         local c = first_live(cls)
         if (variant == 2 and cls == "BP_CityMapComponent_C") or (variant == 3 and cls == "BP_WarManagerComponent_C") then
             log("F12 skip " .. cls)
