@@ -31,14 +31,25 @@ category. RockayStoryProbe and the Phase 0 probe are dev tools and are left out.
   replacement is a full fork that has to be redone after game updates.
 - Most of the logic we call (job manager, city map, finance, UI events, menu game
   mode, game instance) is **Blueprint code**. A mod Blueprint can call it directly.
-- **The blocker is input and output, not hooks.** Blueprints have no file or socket
-  access ([modkit-campaign-coop.md](modkit-campaign-coop.md)). Today the companion
-  talks to the mods through files that Lua reads and writes. The guest save swap also
-  copies files from Lua. A pure-ModKit build needs a new channel. Options:
-  - Move all file work into the companion.
-  - Signal through `Saved/ModSettings/*.json`. Whether the game re-reads it at
-    runtime is **[I]** and untested.
-  - Keep a tiny UE4SS or native helper just for input and output.
+- **Input and output likely has a stock route.** Blueprints can't use arbitrary files
+  or sockets, but they do have the save-game nodes: `SaveGameToSlot`,
+  `LoadGameFromSlot` and `DoesSaveGameExist`. The mod defines a SaveGame Blueprint,
+  for example `RT_Bridge`, with fields for a command, a counter and the data. The
+  companion writes that slot, and a mod timer polls it about once a second. The mod
+  replies by saving the slot, and the companion watches the folder. The save swap's
+  file copy moves into the companion. **[I]**, untested. Open points:
+  - Where does the game's own save system put a plain slot, and does it compress it?
+    Careers get an extra zlib wrapper.
+  - The GVAS header versions have to match the game. So the mod writes the slot
+    once, and the companion only edits that file.
+  - The companion writes to a temp file and renames it. The mod retries a slot that
+    fails to load.
+  - Steam Cloud may sync the save folder.
+- **For live job data, use the session itself.** AdvancedSessions' extra session
+  settings can carry small values (job ID, day, difficulty) from host to guest
+  **[I]**. A replicated mod actor could carry more, but only while both players are
+  connected **[I]**. Writing into the game's memory from the companion is ruled out:
+  it's fragile, and it looks like cheat tooling.
 - About 25 native calls are **unverified**. One check in the ModKit editor settles
   them all.
 
@@ -106,14 +117,14 @@ The only native function already known **not** to be callable is
 functions, it needs the editor check (category 4). If it isn't writable, the turf-war
 patch needs a replacement of the class that owns it.
 
-## Input and output (category 3)
+## Input and output (category 3 under UE4SS-style file access, category 1 through a SaveGame slot)
 
 | Use (mod) | What it does | Pure-ModKit route |
 |---|---|---|
 | Capture file (Bridge) | Carries the selected job across the level load to quickplay | Keep it in the game instance or mod object **[I]**: does the UGC mod object survive level loads? |
 | `wanted.txt`, job map file (Bridge) | Configuration and job map from outside | Build it into the pak as a data table |
 | `edited.sav` swap and copy (LiveSync) | Puts the host's career into the guest's save slot | The companion copies the file. The mod only clears the cache and reloads |
-| `join-test.txt`, companion kv files (LiveSync) | The companion triggers a mirror or join | **Needs a new channel**: see the summary |
+| `join-test.txt`, companion kv files (LiveSync) | The companion triggers a mirror or join | `RT_Bridge` SaveGame slot, polled by the mod; see the summary |
 | `log.txt` (LiveSync) | Debug log | `PrintString` / `UE_LOG` |
 
 ## Dev-only tooling (dropped)
@@ -127,9 +138,10 @@ because Lua runs outside the game's object graph. Blueprints have direct referen
 
 1. In the ModKit editor, check that the category-4 functions show up as Blueprint
    nodes. This takes about 30 minutes and turns the unverified rows into 1 or 3.
-2. Test the input/output channel: can a mod Blueprint notice a change the companion
-   makes while the game runs, through `Saved/ModSettings` or another file the game
-   reads? If not, a pure-ModKit build is not realistic, and the replacement patch
-   doesn't change that.
+2. Test the SaveGame slot (about 30 minutes). A test mod saves `RT_Bridge` once.
+   Note where it lands and its format. Edit the file from outside while the game
+   runs, and check that the mod's polling timer reads the new value. If this fails
+   and session settings can't carry what's needed, a pure-ModKit build isn't
+   realistic.
 3. Only then try a Blueprint replacement. Start with `BP_GameState_QuickplayMenu`:
    it's the smallest fork with the biggest gain, because it carries the result back.
