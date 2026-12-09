@@ -50,8 +50,9 @@ category. RockayStoryProbe and the Phase 0 probe are dev tools and are left out.
   **[I]**. A replicated mod actor could carry more, but only while both players are
   connected **[I]**. Writing into the game's memory from the companion is ruled out:
   it's fragile, and it looks like cheat tooling.
-- About 25 native calls are **unverified**. One check in the ModKit editor settles
-  them all.
+- **[V]** 26 of the 28 native calls are Blueprint-callable (2026-12-09, Python probe;
+  see below). Only `ShowMenuTransition` and `LoginUser` aren't exposed, and neither
+  is essential.
 
 ## Hooks
 
@@ -95,26 +96,39 @@ the game mode's components, or the game instance.
 - **`UMG_ChainDebrief`:** `OnContinue`.
 - **`BP_ScriptManagerBase`:** `GetMissionResult`.
 
-### Native functions (category 4, needs one editor check)
+### Native functions
 
-| Module | Functions |
+**[V]** Checked on 2026-12-09 by running a Python script in the headless ModKit editor
+(`UE4Editor-Cmd.exe CrimeBoss.uproject -run=pythonscript`). Unreal's Python exposes
+only Blueprint-callable functions. As a control, `AddModdedScreenToMenu`, which we know
+isn't Blueprint-callable, came back as not exposed.
+
+| Callable (category 1) | Owning class |
 |---|---|
-| Common_Save | `ClearCachedCareerSaveData`, `LoadCareer`, `SetMetaData` |
-| Common_Data | `GetOwningTile`, `GetWarTile`, `GetScenario`, `GetUserDifficulty`, `GetAllyVariation`, `GetFPSMissionID`, `GetFpsMissionsIdsWithSubType`, `GetLobbyVisibilityType`, `GetMissionObjectiveMonetaryValue`, `GetPLayersSoldiersAmount`, `SetPLayersSoldiersAmount` |
-| Payback | `OverridePlayerInventory`, `ForceSwapToPawn`, `SwapToNextPlayer`, `GetPlayerLoadoutFromAICharacter` |
-| BF_FrameworkBase / BF_FrameworkGame | `ServerSetScriptInvulnerable`, `DoesMultiplayerSessionExist`, `GetId`, `InventoryToLoadout` |
-| CrimeBossMeta / BF_Loading / IGS_UIFramework | `ShowMenuTransition`, `OpenLevel`, `IsThisScreenOnTop` |
-| BF_AI | `Activate` |
-| AdvancedSessions | `LoginUser` (Blueprint plugin, very likely callable) |
-| Engine | `SetGamePaused`, `ResetIgnoreMoveInput`, `IsLocalController` (stock Blueprint nodes) |
+| `ClearCachedCareerSaveData`, `LoadCareer`, `SaveCareer` | `IGS_SaveManager` |
+| `SetMetaData` | `IGS_MetaTransferHandler` |
+| `GetOwningTile`, `GetScenario`, `GetLobbyVisibilityType`, `GetUserDifficulty` | `META_BaseMission` |
+| `GetFPSMissionID`, `GetAllyVariation`, `GetMissionObjectiveMonetaryValue` | `META_BaseFPSMission` |
+| `GetWarTile`, `GetPLayersSoldiersAmount`, `SetPLayersSoldiersAmount` | `META_TurfWar` |
+| `GetFpsMissionsIdsWithSubType` | `META_MissionsDatabase`, `QuickMissionsDatabase` |
+| `OverridePlayerInventory`, `GetPlayerLoadoutFromAICharacter` | `IGS_PaybackGameplayStatics` |
+| `ForceSwapToPawn` | `PaybackPlayerSwapper` |
+| `SwapToNextPlayer` | `PaybackGameModeBase` |
+| `ServerSetScriptInvulnerable` | `IGS_ObjectStatus` |
+| `DoesMultiplayerSessionExist` | `IGS_BadFlyGameplayStaticsFramework` |
+| `InventoryToLoadout` | `IGS_PlayerMetaTransferComponent` |
+| `IsThisScreenOnTop` | `IGS_Screen` |
+| `OpenLevel`, `GetId`, `Activate`, and the Engine nodes | stock or several classes |
 
-The only native function already known **not** to be callable is
-`IGS_BaseMenuWidget::AddModdedScreenToMenu` **[V]**. We don't use it.
+Not exposed: `ShowMenuTransition`, which is a cosmetic loading transition, and
+`LoginUser` from AdvancedSessions. The plugin's async nodes may not show up in Python,
+and we only call it for a probe. `AddModdedScreenToMenu` isn't exposed either, as
+already known **[V]**.
 
 ### Property writes
 
-`ScriptManagerInstance` (Bridge, turf wars) is a native property. Like the native
-functions, it needs the editor check (category 4). If it isn't writable, the turf-war
+`ScriptManagerInstance` (Bridge, turf wars) is a native property. It's still
+unchecked (category 4): `get_editor_property` in the same probe would settle it. If it isn't writable, the turf-war
 patch needs a replacement of the class that owns it.
 
 ## Input and output (category 3 under UE4SS-style file access, category 1 through a SaveGame slot)
@@ -136,8 +150,7 @@ because Lua runs outside the game's object graph. Blueprints have direct referen
 
 ## Next step if the move goes ahead
 
-1. In the ModKit editor, check that the category-4 functions show up as Blueprint
-   nodes. This takes about 30 minutes and turns the unverified rows into 1 or 3.
+1. ~~Check the native functions~~: done on 2026-12-09, 26 of 28 are callable.
 2. Test the SaveGame slot (about 30 minutes). A test mod saves `RT_Bridge` once.
    Note where it lands and its format. Edit the file from outside while the game
    runs, and check that the mod's polling timer reads the new value. If this fails
