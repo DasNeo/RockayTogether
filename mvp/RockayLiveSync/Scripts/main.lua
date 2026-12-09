@@ -56,8 +56,29 @@
 -- 0.5.5-story: round 4 mirrored the main goal; the goals on offer stayed the old career's.
 --        F12 also empties the goal manager's CurrentChooseGoalPool.
 -- 0.6.3: 0.6.2 (guest return) with 018's story mirror from 0.5.5-story (issue #2).
+-- 0.7.0-probe (issue #5, experiment 017): Ctrl+Shift+N (J is RockayBridge's, which took the press) logs the lobby's invite code, every live
+--        IGS_LobbyCodeWidget with its class, outers and owning screen, and hooks the owning screen's
+--        code/join/lobby functions so the log shows which one runs when a code is submitted.
+-- 0.7.1-probe: the code screen is UMG_LobbyCodeScreen_C on the game instance; Confirm runs
+--        IsCodeCompleted, SetSearchingLobbyState, TryJoinServerWithLobbyCode, then OnSessionNotFound or
+--        OnSessionFound/JoinToLobby (017 run 2). Ctrl+Shift+B logs those functions' parameters,
+--        puts the code from companion\join-test.txt into the screen's code field and calls
+--        TryJoinServerWithLobbyCode, without opening the screen.
+-- 0.7.2-probe: 0.7.1's call ran TryJoinServerWithLobbyCode but no search followed, and the campaign
+--        map has no code screen (017 run 4). Ctrl+Shift+B now also rebuilds the field (SetChars,
+--        RebuildChars), logs the field's and screen's code/char/text properties, and presses the
+--        screen's own OnJoin (the confirm handler) instead of calling TryJoinServerWithLobbyCode.
+-- 0.7.3-probe: 0.7.2-probe on top of 0.6.3 (story mirror from main).
+-- 0.7.4-probe: 0.7.3's OnJoin again started no search, and a second Ctrl+Shift+B crashed the game
+--        (017 run 5; RebuildChars ran with MaxCodeLength 0). Ctrl+Shift+B no longer touches the
+--        screen: it calls the game instance's JoinServerByInviteCode(code) and logs its search
+--        handlers and the invite join path (JOINGI_FIRED).
+-- 0.7.5-probe: run 6 passed: the search runs from Lua on the Play menu, with the code screen open
+--        and on the campaign map (results=0 for a stale code). When a Ctrl+Shift+B search finds a
+--        session, the mod joins it through CheckMissionAndTryToJoin (the Steam invite path), or
+--        Join Server if that call fails.
 -- Disposable career only; restore the backup afterwards.
-local VERSION = "0.6.3"
+local VERSION = "0.7.5-probe"
 local DIR = "Mods\\RockayLiveSync\\"
 local EDITED = DIR .. "edited.sav"
 local SAVES = (os.getenv("USERPROFILE") or "") .. "\\Saved Games\\CrimeBoss\\Steam\\Saved\\SaveGames\\"
@@ -959,6 +980,234 @@ LoopAsync(500, function()
     return false
 end)
 
+-- lobby code probe (0.7.0-probe, issue #5) -----------------------------------------------------
+local function class_chain(obj)
+    local names = {}
+    pcall(function()
+        local cls = obj:GetClass()
+        while cls and cls:IsValid() and #names < 12 do
+            names[#names + 1] = cls:GetFName():ToString()
+            cls = cls:GetSuperStruct()
+        end
+    end)
+    return table.concat(names, " < ")
+end
+
+local function str(v)
+    local out = tostring(v)
+    pcall(function() out = v:ToString() end)
+    return out
+end
+
+local probe_hooked = {}
+local function hook_for_probe(owner)
+    local pattern = { "code", "join", "lobby", "session", "invite", "confirm", "submit", "accept" }
+    pcall(function()
+        local cls = owner:GetClass()
+        while cls and cls:IsValid() do
+            local cname = cls:GetFName():ToString()
+            if not cname:find("_C$") then break end -- blueprint classes only
+            cls:ForEachFunction(function(fn)
+                local name = fn:GetFName():ToString()
+                local lower = name:lower()
+                for _, p in ipairs(pattern) do
+                    if lower:find(p, 1, true) then
+                        local path = fn:GetFullName():gsub("^Function ", "")
+                        if not probe_hooked[path] then
+                            local ok = pcall(function()
+                                RegisterHook(path, function() log("PROBE_FIRED " .. cname .. ":" .. name) end)
+                            end)
+                            probe_hooked[path] = true
+                            log("PROBE hook " .. cname .. ":" .. name .. " ok=" .. tostring(ok))
+                        end
+                        break
+                    end
+                end
+            end)
+            cls = cls:GetSuperStruct()
+        end
+    end)
+end
+
+local function lobby_probe()
+    for _, cls in ipairs({ "BP_MultiplayerGameInstance_C", "BP_GameState_QuickplayMenu_C" }) do
+        local o = first_live(cls)
+        local code = "no instance"
+        if o then
+            code = "?"
+            pcall(function() code = str(o.InviteCode) end)
+        end
+        log("PROBE " .. cls .. " InviteCode=" .. code)
+    end
+    local base = StaticFindObject("/Script/CrimeBossMeta.IGS_LobbyCodeWidget")
+    if not valid(base) then log("PROBE no IGS_LobbyCodeWidget class"); return end
+    local found = {}
+    ForEachUObject(function(o)
+        if #found < 10 and live(o) then
+            local ok, isa = pcall(function() return o:IsA(base) end)
+            if ok and isa then found[#found + 1] = o end
+        end
+    end)
+    log("PROBE code widgets: " .. #found)
+    for _, w in ipairs(found) do
+        log("PROBE widget " .. w:GetFullName())
+        log("PROBE   class " .. class_chain(w))
+        local code = "?"
+        pcall(function() code = str(w.LobbyCode) end)
+        log("PROBE   LobbyCode=" .. code)
+        log("PROBE   functions " .. table.concat(fn_names(w), ", "))
+        -- The screen that owns it: first outer that is a blueprint widget (WidgetTree's outer).
+        local o, owner = w, nil
+        for _ = 1, 8 do
+            local ok, nxt = pcall(function() return o:GetOuter() end)
+            if not ok or not valid(nxt) then break end
+            o = nxt
+            local cn = o:GetClass():GetFName():ToString()
+            log("PROBE   outer " .. o:GetFName():ToString() .. " [" .. cn .. "]")
+            if not owner and cn:find("^UMG_") then owner = o end
+        end
+        if owner then
+            log("PROBE   owner " .. owner:GetFullName() .. " class " .. class_chain(owner))
+            hook_for_probe(owner)
+        end
+    end
+end
+
+local function code_screen()
+    return first_live("UMG_LobbyCodeScreen_C")
+end
+
+local function screen_signatures(scr)
+    for _, name in ipairs({ "TryJoinServerWithLobbyCode", "IsCodeCompleted", "SetSearchingLobbyState", "JoinToLobby",
+        "OnSessionFound", "OnSessionNotFound", "OnJoin" }) do
+        local fn = find_fn(scr, name)
+        log("PROBE sig " .. name .. "(" .. (fn and table.concat(params(fn), ", ") or "not found") .. ")")
+    end
+    local w = nil
+    pcall(function() w = scr.UMG_LobbyCodeWidget end)
+    if valid(w) then
+        for _, name in ipairs({ "SetChars", "ClearAllChars", "RebuildChars", "OnCodeTextChanged" }) do
+            local fn = find_fn(w, name)
+            log("PROBE sig widget " .. name .. "(" .. (fn and table.concat(params(fn), ", ") or "not found") .. ")")
+        end
+    else
+        log("PROBE screen has no UMG_LobbyCodeWidget property")
+    end
+end
+
+-- Properties whose names mention code, char, text, lobby, invite or search, with their values.
+local function code_props(obj, label)
+    pcall(function()
+        local cls = obj:GetClass()
+        while cls and cls:IsValid() do
+            local cn = cls:GetFName():ToString()
+            if cn == "UserWidget" or cn == "CommonUserWidget" then break end
+            cls:ForEachProperty(function(p)
+                local n = p:GetFName():ToString()
+                local l = n:lower()
+                for _, k in ipairs({ "code", "char", "text", "lobby", "invite", "search" }) do
+                    if l:find(k, 1, true) then
+                        local v = "?"
+                        pcall(function() v = str(obj[n]) end)
+                        pcall(function()
+                            local arr = obj[n]
+                            if arr.GetArrayNum then
+                                local parts = {}
+                                arr:ForEach(function(_, e) parts[#parts + 1] = str(e:get()) end)
+                                v = "[" .. table.concat(parts, ",") .. "]"
+                            end
+                        end)
+                        log("JOINTEST " .. label .. " " .. cn .. "." .. n .. " (" .. p:GetClass():GetFName():ToString() .. ") = " .. v)
+                        break
+                    end
+                end
+            end)
+            cls = cls:GetSuperStruct()
+        end
+    end)
+end
+
+-- 0.7.4-probe: the game instance runs the code search itself (JoinServerByInviteCode: 0.2 s delay,
+-- FindSessionsAdvanced filtered by the code, then OnSuccess/OnFailure, and OnInviteCodeSessionFound or
+-- OnInviteCodeSessionNotFound for the screen; read from the FModel bytecode export). Hook those and
+-- the join path the Steam invite uses (CheckMissionAndTryToJoin, Join Server), then call it directly.
+local GI_HOOKS = { "JoinServerByInviteCode", "OnSuccess_35ABB2214C05FEA5A604EBA843220CB7",
+    "OnFailure_35ABB2214C05FEA5A604EBA843220CB7", "CheckMissionAndTryToJoin", "Join Server",
+    "JoinSessionFailed", "OnJoinSessionFinished" }
+local gi_hooked = false
+local pending_join = false -- set by Ctrl+Shift+B, so a search from the game's own screen is left alone
+
+-- 0.7.5-probe: with a found session, join it the way a Steam invite does. Called inside the
+-- OnSuccess hook so the result array is still alive.
+local function join_found(gi, results)
+    if not pending_join then return end
+    pending_join = false
+    local n = 0
+    pcall(function() n = results:GetArrayNum() end)
+    if n == 0 then log("JOINTEST no session for this code"); return end
+    local first = nil
+    try("JOINTEST read result 1", function() first = results[1] end)
+    log("JOINTEST result 1 = " .. tostring(first))
+    if first == nil then return end
+    local ok = try("JOINTEST CheckMissionAndTryToJoin", function()
+        gi:CheckMissionAndTryToJoin(first)
+        log("JOINTEST CheckMissionAndTryToJoin called")
+    end)
+    if not ok then
+        try("JOINTEST Join Server", function()
+            local pc = first_live("PlayerController")
+            gi["Join Server"](gi, pc, first)
+            log("JOINTEST Join Server called, controller " .. tostring(pc and pc:GetFullName()))
+        end)
+    end
+end
+
+local function hook_gi(gi)
+    if gi_hooked then return end
+    gi_hooked = true
+    local wanted = {}
+    for _, n in ipairs(GI_HOOKS) do wanted[n] = true end
+    gi:GetClass():ForEachFunction(function(fn)
+        local name = fn:GetFName():ToString()
+        if wanted[name] then
+            local path = fn:GetFullName():gsub("^Function ", "")
+            local ok = pcall(function()
+                RegisterHook(path, function(_, a)
+                    local extra = ""
+                    pcall(function()
+                        local v = a:get()
+                        if v.GetArrayNum then extra = " results=" .. v:GetArrayNum() else extra = " arg=" .. str(v) end
+                    end)
+                    log("JOINGI_FIRED " .. name .. extra)
+                    if name:find("^OnSuccess_") then
+                        pcall(function() join_found(gi, a:get()) end)
+                    elseif name:find("^OnFailure_") then
+                        pending_join = false
+                    end
+                end)
+            end)
+            log("JOINGI hook " .. name .. " ok=" .. tostring(ok))
+        end
+    end)
+end
+
+local function join_test()
+    local code = (read_kv(BRIDGE .. "join-test.txt").code or ""):upper()
+    if code == "" then log("JOINTEST no code in companion/join-test.txt"); return end
+    local gi = first_live("BP_MultiplayerGameInstance_C")
+    if not gi then log("JOINTEST no BP_MultiplayerGameInstance_C"); return end
+    hook_gi(gi)
+    local scr = code_screen()
+    log("JOINTEST code screen " .. (scr and scr:GetFullName() or "none"))
+    if scr then hook_for_probe(scr) end
+    pending_join = true
+    try("JOINTEST JoinServerByInviteCode", function()
+        gi:JoinServerByInviteCode(code)
+        log("JOINTEST JoinServerByInviteCode(" .. code .. ") called")
+    end)
+    log("JOINTEST watch for JOINGI_FIRED OnSuccess/OnFailure and the screen's OnSessionFound/NotFound")
+end
+
 -- keys -----------------------------------------------------------------------------------
 local function bind(key, label, fn)
     RegisterKeyBind(key, mods, function()
@@ -981,4 +1230,6 @@ bind(Key.F10, "F10 map redraw", map_redraw)
 bind(Key.F11, "F11 clean reload", reload_clean)
 bind(Key.F12, "F12 full mirror", mirror_all)
 bind(Key.C, "C guest return", function() guest_return("Ctrl+Shift+C") end)
+bind(Key.N, "N lobby code probe", lobby_probe)
+bind(Key.B, "B join test", join_test)
 log("BOOT RockayLiveSync " .. VERSION .. " saves=" .. SAVES)

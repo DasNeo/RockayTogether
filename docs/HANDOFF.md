@@ -1,14 +1,14 @@
 # Rockay Together handoff
 
-Updated 2026-12-06. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md),
+Updated 2026-12-08. The MVP passed (Steps 1–3 of [POC_PLAN.md](../POC_PLAN.md),
 see [DECISION.md](DECISION.md)); work now runs by GitHub issue.
 
-**Current step:** issue #12, guest return ([016](experiments/016-guest-return.md), branch
-`feature/12-guest-return`): the guest's debrief Continue goes straight back to the host's campaign
-(companion 0.4.0, RockayLiveSync 0.6.2); passed solo, next is the real case with a friend
-(guest as a client in the host's lobby). Issue #3 (companion and relay,
-[014](experiments/014-companion.md), [015](experiments/015-relay.md)) is done: two-PC friend run
-through a Cloudflare quick tunnel passed. A fixed relay address needs a domain.
+**Current step:** issue #5, direct join by the game's lobby code ([017](experiments/017-direct-join.md),
+branch `feature/5-direct-join`): the game instance's `JoinServerByInviteCode` searches by code from Lua, campaign map
+included (run 6 passed). RockayLiveSync 0.7.5-probe also joins a found session; run 7 needs a live
+code from a second player and goes into the friend session. Issues #2
+(story mirror, PR #26), #3 and #12 are done; 0.6.3's story mirror and the guest return still need the
+friend session, batched with the first live-code join.
 
 ## By issue
 
@@ -56,7 +56,7 @@ What is left for seamless co-op, with a suggested order and open decisions:
 - Mods:
   - `mvp/RockayBridge` 0.18.9 (host): Ctrl+Alt+H hosts the matching quickplay lobby, also on
     a turf war's soldier screen; C goes back to the campaign.
-  - `mvp/RockayLiveSync` 0.6.3 (guest): Ctrl+Shift+F12 full mirror, story included since 0.6.3; runs it on its own when the
+  - `mvp/RockayLiveSync` 0.7.5-probe (guest, branch `feature/5-direct-join`; 0.6.3 on main): Ctrl+Shift+F12 full mirror, story included since 0.6.3; Ctrl+Shift+N lobby-code probe, Ctrl+Shift+B join by code through the game instance; runs it on its own when the
     companion asks; returns the guest from the debrief to the host's campaign (Ctrl+Shift+C).
   - `mvp/RockayStoryProbe` 0.4.0: Ctrl+Alt+F7/F10/F11, F5 turf patch variant.
   - `poc/01_runtime_access` `0.0.3-poc03.5`: Phase 0 read-only probe (Ctrl+Alt+F8 campaign
@@ -80,5 +80,11 @@ $runtime = Get-Content .local/handoff-runtime.json -Raw | ConvertFrom-Json
 & $runtime.python -B tools/test_poc01.py
 ```
 
-The second runs the Phase 0 probe's mocks. Tests are optional for experiment code. See
+```powershell
+$runtime = Get-Content .local/handoff-runtime.json -Raw | ConvertFrom-Json
+& $runtime.python -B tools/check-lua.py
+```
+
+The second runs the Phase 0 probe's mocks; the third compile-checks the mod scripts (run it before
+every install). Tests are optional for experiment code. See
 [development](development.md).
